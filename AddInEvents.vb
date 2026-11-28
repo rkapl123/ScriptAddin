@@ -70,9 +70,18 @@ Public Class AddInEvents
         End If
         ScriptAddin.avoidFurtherMsgBoxes = False
         ScriptAddin.storeArgs()
-        ScriptAddin.removeResultsDiags() ' remove results specified by rres
+        removeResultsDiags() ' remove results specified by rres
     End Sub
 
+    ''' <summary>remove results in all result Ranges (before saving)</summary>
+    Sub removeResultsDiags()
+        For Each namedrange As Name In currWb.Names
+            If Left(namedrange.Name, 15) = "___ScriptResult" Or Left(namedrange.Name, 15) = "___RaddinResult" Then
+                namedrange.RefersToRange.ClearContents()
+                namedrange.Delete()
+            End If
+        Next
+    End Sub
     ''' <summary>refresh ribbon is being treated in Workbook_Activate, only for initialising CB Handlers</summary>
     Private Sub Workbook_Open(Wb As Workbook) Handles Application.WorkbookOpen
         InitializeCBHandlers(Wb)

@@ -1,13 +1,16 @@
-﻿Imports System.Windows.Forms
-Imports System.IO
+﻿Imports System.Collections.Generic
 Imports System.ComponentModel
 Imports System.Diagnostics
-Imports System.Collections.Generic
+Imports System.Windows.Forms
+
 
 ''' <summary>Dialog for script invocation and output of standard out and standard err, allowing standard input as well</summary>
 Public Class ScriptOutput
+    ''' <summary>the containing process running the script</summary>
     Public cmd As Process
+    ''' <summary>any error messages passed by the script or arising when starting the process</summary>
     Public errMsg As String = ""
+    Public defDicCounter As Integer
 
     ' mapping for ANSI colors (VT 100 terminal), taken and adapted from https://ss64.com/nt/syntax-ansi.html
     Private ReadOnly fgColDic As New Dictionary(Of String, System.Drawing.Color) From {
@@ -48,13 +51,13 @@ Public Class ScriptOutput
         {"107", System.Drawing.Color.White}
     }
 
-    Public Sub New()
+    Public Sub New(c As Integer)
         ' This call is required by the designer.
         InitializeComponent()
         ' Add any initialization after the InitializeComponent() call.
         Try
             Dim args As String = ScriptAddin.ScriptExecArgs + " """ + ScriptAddin.fullScriptPath + "\" + ScriptAddin.script + """ " + ScriptAddin.scriptarguments
-            Directory.SetCurrentDirectory(ScriptAddin.fullScriptPath)
+            System.IO.Directory.SetCurrentDirectory(ScriptAddin.fullScriptPath)
             Dim pstartInfo = New ProcessStartInfo With {
                 .FileName = ScriptAddin.ScriptExec,
                 .Arguments = args,
@@ -79,6 +82,9 @@ Public Class ScriptOutput
             AddHandler cmd.Exited, AddressOf myExitHandler
 
             Dim result As Boolean = cmd.Start()
+            defDicCounter = c
+            ScriptProcessDic(defDicCounter) = cmd.Id
+            ScriptRunDic(defDicCounter) = True
             cmd.BeginOutputReadLine()
             cmd.BeginErrorReadLine()
         Catch ex As Exception
@@ -106,7 +112,7 @@ Public Class ScriptOutput
             fgColWin = fgColDic(fgCol)
             bgColWin = bgColDic(bgCol)
         Catch ex As Exception : End Try
-        LogInfo("script out: " + msgtext)
+        LogInfo(cmd.Id.ToString() + ": " + msgtext)
         Dim appendAction As Action(Of String, System.Drawing.Color, System.Drawing.Color) = AddressOf appendTxt
         appendAction.Invoke(msgtext + vbCrLf, fgColWin, bgColWin)
     End Sub
@@ -116,19 +122,19 @@ Public Class ScriptOutput
         Dim appendAction As Action(Of String, System.Drawing.Color, System.Drawing.Color) = AddressOf appendTxt
         If ScriptAddin.StdErrMeansError Then
             Me.errMsg += e.Data
-            LogWarn("script error: " + e.Data)
+            LogWarn(cmd.Id.ToString() + ": " + e.Data)
         Else
             ' need this, otherwise appendTxt has synchronisations problems for stderr...
-            LogWarn("script error: " + e.Data)
+            LogWarn(cmd.Id.ToString() + ": " + e.Data)
         End If
         appendAction.Invoke(e.Data + vbCrLf, System.Drawing.Color.Red, System.Drawing.Color.Black)
     End Sub
 
     Private Sub myExitHandler(sender As Object, e As System.EventArgs)
-        LogInfo("finished " + ScriptAddin.fullScriptPath + "\" + ScriptAddin.script + "', using '" + ScriptAddin.ScriptExec + "'")
+        LogInfo(cmd.Id.ToString() + ": finished " + ScriptAddin.fullScriptPath + "\" + ScriptAddin.script + "', using '" + ScriptAddin.ScriptExec + "'")
         ' need this line to wait for stdout/stderr to finish writing...
         Try : cmd.WaitForExit() : Catch ex As Exception
-            LogWarn("cmd.WaitForExit exception " + ex.Message)
+            LogWarn(cmd.Id.ToString() + ": cmd.WaitForExit exception " + ex.Message)
         End Try
 
         If ScriptAddin.debugScript Then
@@ -172,7 +178,7 @@ Public Class ScriptOutput
 
     Private Sub ScriptOutput_Closing(sender As Object, e As CancelEventArgs) Handles Me.Closing
         If Not IsNothing(cmd) Then
-            LogInfo("terminating " + ScriptAddin.fullScriptPath + "\" + ScriptAddin.script + "', using '" + ScriptAddin.ScriptExec + "'")
+            LogInfo(cmd.Id.ToString() + ": terminating " + ScriptAddin.fullScriptPath + "\" + ScriptAddin.script + "', using '" + ScriptAddin.ScriptExec + "'")
             ' check if process has not exited
             Dim procFinished As Boolean = False
             Try : procFinished = cmd.HasExited : Catch ex As Exception : End Try

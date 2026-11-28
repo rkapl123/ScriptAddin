@@ -1,11 +1,12 @@
-﻿Imports Microsoft.Office.Interop
-Imports Microsoft.Office.Interop.Excel
-Imports Microsoft.Vbe.Interop
+﻿Imports System.Configuration
+Imports System.Runtime.InteropServices
+Imports System.Windows.Forms
 Imports ExcelDna.Integration
 Imports ExcelDna.Integration.CustomUI
 Imports ExcelDna.Logging
-Imports System.Runtime.InteropServices
-Imports System.Configuration
+Imports Microsoft.Office.Interop
+Imports Microsoft.Office.Interop.Excel
+Imports Microsoft.Vbe.Interop
 
 ''' <summary>Events from Ribbon</summary>
 <ComVisible(True)>
@@ -27,7 +28,7 @@ Public Class MenuHandler
         "<ribbon><tabs><tab id='ScriptaddinTab' label='ScriptAddin'>" +
             "<group id='ScriptaddinGroup' label='General settings'>" +
               "<dropDown id='scriptDropDown' label='ScriptDefinition:' sizeString='12345678901234567890' getItemCount='GetItemCount' getItemID='GetItemID' getItemLabel='GetItemLabel' getSelectedItemIndex='GetSelectedScript' onAction='selectItem'/>" +
-              "<dropDown id='execDropDown' label='ScriptExecutable:' sizeString='12345678901234' getItemCount='GetItemCountExec' getItemID='GetItemIDExec' getItemLabel='GetItemLabelExec' getSelectedItemIndex='GetSelectedExec' onAction='selectItemExec'/>" +
+              "<dropDown id='execDropDown' label='ScriptExecutable:' sizeString='12345678901234567890' getItemCount='GetItemCountExec' getItemID='GetItemIDExec' getItemLabel='GetItemLabelExec' getSelectedItemIndex='GetSelectedExec' onAction='selectItemExec'/>" +
               "<buttonGroup id='butGrp'>" +
                 "<menu id='configMenu' label='Settings'>" +
                   "<button id='insExample' label='insert Example' tag='5' screentip='insert an Example Script Range' imageMso='SignatureLineInsert' onAction='insertExample'/>" +
@@ -35,7 +36,7 @@ Public Class MenuHandler
                   "<button id='central' label='Central settings' onAction='showAddinConfig' imageMso='TablePropertiesDialog' screentip='Show/edit central settings for Script Addin' />" +
                   "<button id='addin' label='ScriptAddin settings' onAction='showAddinConfig' imageMso='ServerProperties' screentip='Show/edit standard Addin settings for Script Addin' />" +
                 "</menu>" +
-                "<toggleButton id='debug' getLabel='getDebugLabel' onAction='toggleButton' getImage='getImage' getPressed='getPressed' tag='3' screentip='toggles script output window visibility' supertip='for debugging you can display the script output' />" +
+                "<toggleButton id='debug' getLabel='getDebugLabel' onAction='toggleButton' getImage='getImage' getPressed='getPressed' tag='3' getScreentip='getScreenTipText' supertip='toggles script output window visibility, with this the script output can be displayed for debugging' />" +
                 "<button id='showLog' label='Log' tag='4' screentip='shows Scriptaddins Diagnostic Display' getImage='getLogsImage' onAction='clickShowLog'/>" +
               "</buttonGroup>" +
             "<dialogBoxLauncher><button id='dialog' label='About Scriptaddin' onAction='showAboutbox' tag='5' screentip='Show Aboutbox (and be able to refresh ScriptDefinitions from there)'/></dialogBoxLauncher></group>" +
@@ -202,7 +203,13 @@ Public Class MenuHandler
                 Exit For
             End If
         Next
-        Return "script output " + IIf(ScriptAddin.debugScript, "active", "inactive") + IIf(scriptRunning < 0, "", " for run: " + CStr(scriptRunning))
+        Dim runningName As String = ""
+        Try : runningName = ScriptAddin.ScriptDefinitionRange.Name.Name.Replace("Script_", "") : Catch ex As Exception : End Try
+        Return IIf(scriptRunning < 0, "toggle script output", runningName + ": " + CStr(scriptRunning))
+    End Function
+
+    Public Function getScreenTipText(control As IRibbonControl) As String
+        Return "Output " + IIf(ScriptAddin.debugScript, "active", "inactive")
     End Function
 
     ''' <summary>toggle debug button</summary>
@@ -217,8 +224,12 @@ Public Class MenuHandler
                     ScriptAddin.theScriptOutput.Refresh()
                     ScriptAddin.theScriptOutput.ScrollControlIntoView(ScriptAddin.theScriptOutput.ScriptOutputTextbox)
                     ScriptAddin.theScriptOutput.BringToFront()
+                    ' toggling taskbar visibility is not possible (winform bug)
+                    'ScriptAddin.theScriptOutput.ShowInTaskbar = True
                 Else
                     ScriptAddin.theScriptOutput.Opacity = 0.0
+                    ' toggling taskbar visibility is not possible (winform bug)
+                    'ScriptAddin.theScriptOutput.ShowInTaskbar = False
                 End If
             End If
             ' invalidate to reflect the change in the toggle buttons image

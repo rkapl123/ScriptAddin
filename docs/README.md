@@ -3,7 +3,7 @@ Script Addin provides an easy way to define and run script interactions started 
 # Using ScriptAddin
 
 Running an script is simply done by selecting the desired executable (R, Python, Perl, whatever was defined) on the dropdown "ScriptExecutable" in the Script Addin Ribbon Tab and clicking "run <ScriptDefinition>"
-beneath the Sheet-button in the Ribbon group "Run Scripts defined in WB/sheets names". With an activated "script output active/inactive" toggle button the script output is shown in an opened window.
+beneath the Sheet-button in the Ribbon group "Run Scripts defined in WB/sheets names". With an activated "toggle script output" toggle button the script output is shown in an opened window (can be hidden again).
 Selecting the Script definition in the ScriptDefinition dropdown highlights the specified definition range.
 
 When running scripts, following is executed:
@@ -23,7 +23,7 @@ When holding the Shift-Key pressed while clicking "run <ScriptDefinition>", a co
 
 script interactions (ScriptDefinitions) are defined using a 3 column named range (1st col: definition type, 2nd: definition value, 3rd: (optional) definition path):
 
-The Scriptdefinition range name must start with "Script_" (or "R_Addin" as a legacy compatibility with the old R Addin) and can have a postfix as an additional definition name.
+The Scriptdefinition range name must start with "Script_" (or "R_Addin" for legacy compatibility with the old R Addin) and can have a postfix as an additional definition name.
 If there is no postfix after "Script_", the script is called "MainScript" in the Workbook/Worksheet.
 
 A range name can be at Workbook level or worksheet level.
@@ -50,11 +50,11 @@ In the 1st column of the Scriptdefinition range are the definition types, possib
 - `arg` (input objects, by default these are .txt files): range name and path/filename, where the (input) arguments are stored.
 - `res`/`rres` (output objects, by default these are .txt files): range name and path/filename, where the (output) results are expected. If the definition type is rres, results are removed from excel before saving and rerunning the script
 - `diag` (output diagrams, should be png format): range name and path/filename, where (output) diagrams are expected.
-- `scriptrng`/`scriptcell` or `skipscript` (Scripts directly within Excel): either ranges, where a script is stored (scriptrng) or directly as a cell value (text content or formula result) in the 2nd column (scriptcell). In case the parameter is `skipscript` then the script execution is skipped (set this dynamically to prevent scripts from running).
+- `scriptrng`/`scriptcell` or `skipscript` (Scripts directly within Excel): either ranges, where a script is stored (scriptrng) or directly as a cell value (text content or formula result) in the 2nd column (scriptcell). In case the parameter is `skipscript` then the script execution is skipped (set this dynamically to prevent scripts from running, see below).
 
 Scripts (defined with the `script`, `scriptrng` or `scriptcell` definition types) are executed in sequence of their appearance. Although exec, path and dir definitions can appear more than once, only the last definition is used.
 
-Instead of `script`, `scriptrng` and `scriptcell` there can also be given `skipscript` as the type, indicating that this script should be skipped in the current run. Typically you would define this dynamically via a function in excel, depending on some other setting.
+Instead of `script`, `scriptrng` and `scriptcell` there can be also given `skipscript` as the type, indicating that this script should be skipped in the current run. Typically you would toggle this (script -> skipscript) dynamically via a function in excel, depending on some other setting.
 
 In the 2nd column are the definition values as described above.
 - For `arg`, `res`, `scriptrng` and `diag` these are range names referring to the respective ranges to be taken as arg, res, scriptrng or diag target in the excel workbook.
@@ -89,6 +89,7 @@ Known Issues/Enhancements:
 - Output redirected to the script output window is usually block buffered, so for more interactivity enable any buffer flushing (e.g. in Perl done with `$| = 1;`). Buffer flushing however only works if newlines are printed, so output is still not seen until `\n`!
 - Input in the script output window is returning ALL key char values, so `my $val = <STDIN>;` with user input of `a<Backspace key pressed>b` will yield `a<BkSpc>b` in `$val` instead of `b`.
 - [ ] Implement a faster way to save textfiles from excel
+- toggling script output window during execution doesn't hide the script output from the taskbar (or show it there when it was hidden), this can't be done due to a bug in winforms, it is only correct when starting the script anew.
 
 # Installation of ScriptAddin and Settings
 
