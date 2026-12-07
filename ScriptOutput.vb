@@ -10,7 +10,6 @@ Public Class ScriptOutput
     Public cmd As Process
     ''' <summary>any error messages passed by the script or arising when starting the process</summary>
     Public errMsg As String = ""
-    Public defDicCounter As Integer
 
     ' mapping for ANSI colors (VT 100 terminal), taken and adapted from https://ss64.com/nt/syntax-ansi.html
     Private ReadOnly fgColDic As New Dictionary(Of String, System.Drawing.Color) From {
@@ -51,12 +50,17 @@ Public Class ScriptOutput
         {"107", System.Drawing.Color.White}
     }
 
+    ''' <summary>form initialization</summary>
     Public Sub New(c As Integer)
         ' This call is required by the designer.
         InitializeComponent()
-        ' Add any initialization after the InitializeComponent() call.
         Try
             Dim args As String = ScriptAddin.ScriptExecArgs + " """ + ScriptAddin.fullScriptPath + "\" + ScriptAddin.script + """ " + ScriptAddin.scriptarguments
+            Dim runningName As String = ""
+            Try : runningName = ScriptAddin.ScriptDefinitionRange.Name.Name.Replace("Script_", "") : Catch ex As Exception : End Try
+            Me.Text = "Script Output: " + runningName + ":" + c.ToString()
+            LogInfo("starting " + ScriptAddin.ScriptExec + args + " for definition " + runningName)
+
             System.IO.Directory.SetCurrentDirectory(ScriptAddin.fullScriptPath)
             Dim pstartInfo = New ProcessStartInfo With {
                 .FileName = ScriptAddin.ScriptExec,
@@ -73,6 +77,11 @@ Public Class ScriptOutput
             For Each varKey As String In ScriptAddin.ScriptExecAddEnvironVars.Keys
                 pstartInfo.EnvironmentVariables.Item(varKey) = ScriptAddin.ScriptExecAddEnvironVars(varKey)
             Next
+
+            ' the append handler for the ScriptOutputTextbox
+            Dim appendAction As Action(Of String, System.Drawing.Color, System.Drawing.Color) = AddressOf appendTxt
+            appendAction.Invoke("starting " + ScriptAddin.ScriptExec + args + vbCrLf, System.Drawing.Color.Yellow, System.Drawing.Color.Black)
+
             cmd = New Process With {
                 .StartInfo = pstartInfo,
                 .EnableRaisingEvents = True
@@ -82,9 +91,7 @@ Public Class ScriptOutput
             AddHandler cmd.Exited, AddressOf myExitHandler
 
             Dim result As Boolean = cmd.Start()
-            defDicCounter = c
-            ScriptProcessDic(defDicCounter) = cmd.Id
-            ScriptRunDic(defDicCounter) = True
+            ScriptRunDic(c) = True
             cmd.BeginOutputReadLine()
             cmd.BeginErrorReadLine()
         Catch ex As Exception
@@ -93,6 +100,9 @@ Public Class ScriptOutput
         End Try
     End Sub
 
+    ''' <summary>std out handler for cmd process</summary>
+    ''' <param name="sender"></param>
+    ''' <param name="e"></param>
     Private Sub myOutHandler(sender As Object, e As DataReceivedEventArgs)
         If IsNothing(e.Data) Then Exit Sub
         Dim msgtext As String = e.Data
@@ -113,13 +123,16 @@ Public Class ScriptOutput
             bgColWin = bgColDic(bgCol)
         Catch ex As Exception : End Try
         LogInfo(cmd.Id.ToString() + ": " + msgtext)
+        ' the append handler for the ScriptOutputTextbox
         Dim appendAction As Action(Of String, System.Drawing.Color, System.Drawing.Color) = AddressOf appendTxt
         appendAction.Invoke(msgtext + vbCrLf, fgColWin, bgColWin)
     End Sub
 
+    ''' <summary>std err handler for cmd process</summary>
+    ''' <param name="sender"></param>
+    ''' <param name="e"></param>
     Private Sub myErrHandler(sender As Object, e As DataReceivedEventArgs)
         If IsNothing(e.Data) Then Exit Sub
-        Dim appendAction As Action(Of String, System.Drawing.Color, System.Drawing.Color) = AddressOf appendTxt
         If ScriptAddin.StdErrMeansError Then
             Me.errMsg += e.Data
             LogWarn(cmd.Id.ToString() + ": " + e.Data)
@@ -127,9 +140,14 @@ Public Class ScriptOutput
             ' need this, otherwise appendTxt has synchronisations problems for stderr...
             LogWarn(cmd.Id.ToString() + ": " + e.Data)
         End If
+        ' the append handler for the ScriptOutputTextbox
+        Dim appendAction As Action(Of String, System.Drawing.Color, System.Drawing.Color) = AddressOf appendTxt
         appendAction.Invoke(e.Data + vbCrLf, System.Drawing.Color.Red, System.Drawing.Color.Black)
     End Sub
 
+    ''' <summary>exit handler for cmd process</summary>
+    ''' <param name="sender"></param>
+    ''' <param name="e"></param>
     Private Sub myExitHandler(sender As Object, e As System.EventArgs)
         LogInfo(cmd.Id.ToString() + ": finished " + ScriptAddin.fullScriptPath + "\" + ScriptAddin.script + "', using '" + ScriptAddin.ScriptExec + "'")
         ' need this line to wait for stdout/stderr to finish writing...
@@ -138,13 +156,19 @@ Public Class ScriptOutput
         End Try
 
         If ScriptAddin.debugScript Then
+            ' the append handler for the ScriptOutputTextbox
             Dim appendAction As Action(Of String, System.Drawing.Color, System.Drawing.Color) = AddressOf appendTxt
             appendAction.Invoke("Finished script execution, exit code: " + cmd.ExitCode.ToString(), System.Drawing.Color.Yellow, System.Drawing.Color.Black)
         End If
         cmd = Nothing
+        ' window not visible -> close the window
         If Not ScriptAddin.debugScript Then Me.Close()
     End Sub
 
+    ''' <summary>handler for appending text to the ScriptOutputTextbox</summary>
+    ''' <param name="theText">text to be appended</param>
+    ''' <param name="textCol">text foreground color</param>
+    ''' <param name="backCol">text background color</param>
     Private Sub appendTxt(theText As String, textCol As System.Drawing.Color, backCol As System.Drawing.Color)
         Dim pos As Integer = ScriptOutputTextbox.TextLength
         ScriptOutputTextbox.AppendText(theText)
@@ -160,6 +184,9 @@ Public Class ScriptOutput
         ScriptOutputTextbox.ScrollToCaret()
     End Sub
 
+    ''' <summary>keyup handler, for handling escape and enter</summary>
+    ''' <param name="sender"></param>
+    ''' <param name="e"></param>
     Private Sub ScriptOutput_KeyUp(sender As Object, e As KeyEventArgs) Handles Me.KeyUp
         If Not IsNothing(cmd) Then
             If e.KeyCode = Keys.Escape Then
@@ -170,12 +197,18 @@ Public Class ScriptOutput
         End If
     End Sub
 
+    ''' <summary>keypress handler, works in conjunction with KeyUp handler, only writes input characters to standard input of cmd</summary>
+    ''' <param name="sender"></param>
+    ''' <param name="e"></param>
     Private Sub ScriptOutput_KeyPress(sender As Object, e As KeyPressEventArgs) Handles Me.KeyPress
         If Not IsNothing(cmd) AndAlso Not IsNothing(cmd.StandardInput) Then
             cmd.StandardInput.Write(e.KeyChar)
         End If
     End Sub
 
+    ''' <summary>form close handler</summary>
+    ''' <param name="sender"></param>
+    ''' <param name="e"></param>
     Private Sub ScriptOutput_Closing(sender As Object, e As CancelEventArgs) Handles Me.Closing
         If Not IsNothing(cmd) Then
             LogInfo(cmd.Id.ToString() + ": terminating " + ScriptAddin.fullScriptPath + "\" + ScriptAddin.script + "', using '" + ScriptAddin.ScriptExec + "'")
@@ -183,8 +216,9 @@ Public Class ScriptOutput
             Dim procFinished As Boolean = False
             Try : procFinished = cmd.HasExited : Catch ex As Exception : End Try
             If Not procFinished Then
-                If ScriptAddin.QuestionMsg("Process still running, kill it (cancel leaves this pane open)?", MsgBoxStyle.OkCancel, "Process running", MsgBoxStyle.Exclamation) = MsgBoxResult.Ok Then
+                If ScriptAddin.QuestionMsg("Script still running, terminate it (cancel leaves this window open)? This also ends the whole definition, no results/diags will be fetched.", MsgBoxStyle.OkCancel, "Script running", MsgBoxStyle.Exclamation) = MsgBoxResult.Ok Then
                     Try
+                        Me.errMsg = "terminated"
                         cmd.Kill()
                     Catch ex As Exception
                         LogWarn("cmd.Kill exception: " + ex.Message)

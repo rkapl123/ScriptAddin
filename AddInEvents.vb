@@ -1,11 +1,11 @@
 ﻿Imports ExcelDna.Integration
+Imports Microsoft.Office.Core
 Imports Microsoft.Office.Interop
 Imports Microsoft.Office.Interop.Excel
 Imports Microsoft.Vbe.Interop ' also need to add reference to Microsoft.Vbe.Interop.Forms, otherwise commandbuttons won't work
-Imports System.Diagnostics
 Imports System.Collections.Generic
+Imports System.Diagnostics
 Imports System.Runtime.InteropServices
-Imports Microsoft.Office.Core
 
 
 ''' <summary>Events from Addin (AutoOpen/Close) and Excel (Workbook_Save ...)</summary>
@@ -156,6 +156,12 @@ Public Class AddInEvents
     ''' <summary>used for releasing com objects</summary>
     Protected Overrides Sub Finalize()
         MyBase.Finalize()
+        If theScriptOutput IsNot Nothing Then
+            Try : theScriptOutput.Dispose() : Catch ex As Exception : End Try
+            theScriptOutput = Nothing
+        End If
+        ScriptAddin.ScriptRunDic.Clear()
+        ScriptAddin.ScriptRunDic = Nothing
         If colCommandButtons IsNot Nothing Then
             For Each cbCH As CommandbuttonClickHandler In colCommandButtons
                 Try : Marshal.ReleaseComObject(cbCH.cb) : Catch ex As Exception : End Try
@@ -189,16 +195,7 @@ Class CommandbuttonClickHandler
             Exit Sub
         End Try
         ScriptAddin.SkipScriptAndPreparation = My.Computer.Keyboard.CtrlKeyDown
-        Dim origSelection As Range = ExcelDna.Integration.ExcelDnaUtil.Application.Selection
-        Try
-            ScriptAddin.ScriptDefinitionRange.Parent.Select()
-        Catch ex As Exception
-            ScriptAddin.UserMsg("Selection of worksheet of Script Definition Range not possible (probably because you're editing a cell)!", True, True)
-        End Try
-        ScriptAddin.ScriptDefinitionRange.Select()
         errStr = ScriptAddin.startScriptprocess()
-        origSelection.Parent.Select()
-        origSelection.Select()
         If errStr <> "" Then ScriptAddin.UserMsg(errStr, True, True)
     End Sub
 

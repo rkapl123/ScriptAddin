@@ -3,7 +3,6 @@ Imports Microsoft.Office.Interop.Excel
 Imports System.Collections.Concurrent
 Imports System.Collections.Generic
 Imports System.Collections.Specialized
-Imports System.ComponentModel
 Imports System.Configuration
 Imports System.Diagnostics
 Imports System.IO
@@ -75,14 +74,21 @@ Public Module ScriptAddin
     Public ScriptDefDic As New Dictionary(Of String, String())
     ''' <summary>Dictionary of currently running scripts to prevent repeated invocations</summary>
     Public ScriptRunDic As New ConcurrentDictionary(Of Integer, Boolean)
-    ''' <summary>Dictionary of process IDs of currently running scripts to be able to terminate them</summary>
-    Public ScriptProcessDic As New ConcurrentDictionary(Of Integer, Integer)
-    ''' <summary>Dictionary of process IDs that were killed to be able to skip output fetching</summary>
-    Public ScriptProcessKilled As New ConcurrentDictionary(Of Integer, Integer)
     ''' <summary>file suffix for currently selected ScriptType</summary>
     Private ScriptFileSuffix As String
 
-    ''' <summary>startRprocess: started from GUI (button) and accessible from VBA (via Application.Run)</summary>
+    ''' <summary>the script path of the currently running script</summary>
+    Public fullScriptPath As String
+    ''' <summary>the currently running script</summary>
+    Public script As String
+    ''' <summary>all arguments to the currently running script</summary>
+    Public scriptarguments As String
+    ''' <summary>the CurrentDirectory is set to fullScriptPath of the running script, here the previous directory is stored for resetting afterwards</summary>
+    Public previousDir As String
+    ''' <summary>form/window for the script output, only one can be managed here</summary>
+    Public theScriptOutput As ScriptOutput = Nothing
+
+    ''' <summary>startScriptprocess: started from GUI (button) and accessible from VBA (via Application.Run)</summary>
     ''' <returns>Error message or null string in case of success</returns>
     Public Function startScriptprocess() As String
         Dim errStr As String
@@ -240,8 +246,6 @@ Public Module ScriptAddin
 
         ' check for script existence before creating any potential missing folders below...
         For c As Integer = 0 To ScriptDefDic("scripts").Length - 1
-            ' skip script if already running (might be killed by invokeScripts)...
-            If ScriptProcessDic.ContainsKey(c) AndAlso ScriptProcessDic(c) > 0 Then Continue For
             ' skip script if defined...
             If ScriptDefDic("skipscripts")(c) Then Continue For
             Dim script As String = vbNullString
@@ -286,8 +290,6 @@ Public Module ScriptAddin
 
         ' remove input argument files
         For c As Integer = 0 To ScriptDefDic("args").Length - 1
-            ' skip script if already running (might be killed by invokeScripts)...
-            If ScriptProcessDic.ContainsKey(c) AndAlso ScriptProcessDic(c) > 0 Then Continue For
             ' returns filename and readdir !
             errMsg = prepareParam(c, "args", ScriptDataRange, filename, readdir, ".txt")
             If Len(errMsg) > 0 Then
@@ -313,8 +315,6 @@ Public Module ScriptAddin
 
         ' remove temporary script files
         For c As Integer = 0 To ScriptDefDic("scriptrng").Length - 1
-            ' skip script if already running (might be killed by invokeScripts)...
-            If ScriptProcessDic.ContainsKey(c) AndAlso ScriptProcessDic(c) > 0 Then Continue For
             ' returns filename and readdir !
             errMsg = prepareParam(c, "scriptrng", ScriptDataRange, filename, readdir, ScriptFileSuffix)
             If Len(errMsg) > 0 Then
@@ -415,9 +415,10 @@ Public Module ScriptAddin
     ''' <param name="ext">extension of filename that should be used for file containing data for that type (e.g. txt for args/results or png for diags)</param>
     ''' <returns>True if success, False otherwise</returns>
     Private Function prepareParam(index As Integer, name As String, ByRef ScriptDataRange As Range, ByRef returnName As String, ByRef returnPath As String, ext As String) As String
-        Dim value As String = ""
-        Try : value = ScriptDefDic(name)(index) : Catch ex As Exception : End Try
-        If value = "" Then Return "Empty or not existing definition value for parameter " + name + ", sequence: " + index.ToString()
+        Dim value As String
+        ' either name or index doesn't exist -> return empty string, if value exists but is empty -> user error
+        Try : value = ScriptDefDic(name)(index) : Catch ex As Exception : Return "" : End Try
+        If value = "" Then Return "Empty definition value for parameter " + name + ", sequence: " + index.ToString()
         ' allow for other extensions than txt if defined in ScriptDefDic(name)(index)
         If InStr(value, ".") > 0 Then ext = ""
         ' only for args, results and diags (scripts don't have a target range)
@@ -457,8 +458,6 @@ Public Module ScriptAddin
 
         argdir = dirglobal
         For c As Integer = 0 To ScriptDefDic("args").Length - 1
-            ' skip script if already running (might be killed by invokeScripts)...
-            If ScriptProcessDic.ContainsKey(c) AndAlso ScriptProcessDic(c) > 0 Then Continue For
             Try
                 Dim errMsg As String
                 errMsg = prepareParam(c, "args", ScriptDataRange, argFilename, argdir, ".txt")
@@ -537,9 +536,6 @@ Public Module ScriptAddin
                 ReDim Preserve ScriptDefDic("skipscripts")(ScriptDefDic("skipscripts").Length)
                 ScriptDefDic("skipscripts")(ScriptDefDic("skipscripts").Length - 1) = False
 
-                ' skip script if already running (might be killed by invokeScripts)...
-                If ScriptProcessDic.ContainsKey(c) AndAlso ScriptProcessDic(c) > 0 Then Continue For
-
                 ' absolute paths begin with \\ or X:\ -> don't prefix with currWB path, else currWBpath\scriptRngdir
                 Dim curWbPrefix As String = IIf(Left(scriptRngdir, 2) = "\\" Or Mid(scriptRngdir, 2, 2) = ":\", "", currWb.Path + "\")
                 outputFile = New StreamWriter(curWbPrefix + scriptRngdir + "\" + scriptRngFilename, False, Encoding.Default)
@@ -572,17 +568,6 @@ Public Module ScriptAddin
         Return True
     End Function
 
-    ''' <summary>the script path of the currently running script</summary>
-    Public fullScriptPath As String
-    ''' <summary>the currently running script</summary>
-    Public script As String
-    ''' <summary>all arguments to the currently running script</summary>
-    Public scriptarguments As String
-    ''' <summary>the CurrentDirectory is set to fullScriptPath of the running script, here the previous directory is stored for resetting afterwards</summary>
-    Public previousDir As String
-    ''' <summary>handle for the script output form, only one can be managed here. If another is opened by running the script again (optionally cancelling the running one) the new output form replaces the old</summary>
-    Public theScriptOutput As ScriptOutput
-
     ''' <summary>invokes current scripts/args/results definition</summary>
     ''' <returns>True if success, False otherwise</returns>
     Public Function invokeScripts() As Boolean
@@ -597,57 +582,31 @@ Public Module ScriptAddin
                      ' loop through defined scripts, scriptrng or scriptcell definitions are written into the scripts dictionary during invocation of storeScriptRng...
                      For c As Integer = 0 To ScriptDefDic("scripts").Length - 1
                          ' sanity checks for args, results and diags definitions, if not defined, warn user that preceding definitions are being reused (if previous script definitions are present)
-                         If ScriptDefDic("args").Length - 1 < c Then
-                             If Not UserMsg("no args defined for this script, for multiple script definitions this means preceding args parameters are being reused.",, True) Then Return False
-                         End If
-                         If ScriptDefDic("results").Length - 1 < c Then
-                             If Not UserMsg("no results defined for this script, for multiple script definitions this means preceding results parameters are being reused.",, True) Then Return False
-                         End If
-                         If ScriptDefDic("diags").Length - 1 < c Then
-                             If Not UserMsg("no diags defined for this script, for multiple script definitions this means preceding diags parameters are being reused.",, True) Then Return False
+                         If c > 0 Then
+                             If ScriptDefDic("args").Length - 1 < c Then LogWarn("no args defined for this script, for multiple script definitions this means preceding args parameters are being reused.", "ScriptAddin.invokeScripts")
+                             If ScriptDefDic("results").Length - 1 < c Then LogWarn("no results defined for this script, for multiple script definitions this means preceding results parameters are being reused.", "ScriptAddin.invokeScripts")
+                             If ScriptDefDic("diags").Length - 1 < c Then LogWarn("no diags defined for this script, for multiple script definitions this means preceding diags parameters are being reused.", "ScriptAddin.invokeScripts")
                          End If
                          ' initialize ScriptRunDic entries
-                         If Not ScriptRunDic.ContainsKey(c) Then
-                             ScriptRunDic.TryAdd(c, False)
-                             ScriptProcessDic.TryAdd(c, -1)
-                             ScriptProcessKilled.TryAdd(c, -1)
-                         End If
+                         If Not ScriptRunDic.ContainsKey(c) Then ScriptRunDic.TryAdd(c, False)
+
                          ' skip script if defined...
                          If ScriptDefDic("skipscripts")(c) Then Continue For
                          ErrMsg = prepareParam(c, "scripts", Nothing, script, scriptpath, "")
                          If Len(ErrMsg) > 0 Then
                              ' allow to ignore preparation errors...
-                             If Not UserMsg(ErrMsg) Then Exit For
+                             If Not UserMsg(message:=ErrMsg, calling:="ScriptAddin.invokeScripts") Then Exit For
                              ErrMsg = ""
                          End If
 
-                         ' avoid rerunning same script ...
+                         ' avoid starting a script while another is running ...
                          If ScriptRunDic(c) Then
-                             If QuestionMsg("Script " + scriptpath + "\" + script + " is already running, terminate it and start another instance?", MsgBoxStyle.YesNo, "Script already running", MsgBoxStyle.Exclamation) = MsgBoxResult.No Then Continue For
-                             Dim p As Process
-                             Try
-                                 p = Process.GetProcessById(ScriptProcessDic(c))
-                                 Try
-                                     p.Kill()
-                                     p.WaitForExit()
-                                 Catch ex As Win32Exception
-                                     ' process was terminating Or can't be terminated - deal with it 
-                                     UserMsg("Script " + scriptpath + "\" + script + " is terminating or can't be terminated, either try again or terminate differently.")
-                                     Continue For
-                                 End Try
-                             Catch Ex As Exception
-                                 UserMsg("Script " + scriptpath + "\" + script + " not running anymore, continuing.")
-                                 ScriptRunDic(c) = False
-                             End Try
-                             ScriptProcessKilled(c) = ScriptProcessDic(c)
-                             ScriptProcessDic(c) = -1
+                             UserMsg("Script " + scriptpath + "\" + script + " is already running, therefore not starting another...", True, True, "ScriptAddin.invokeScripts")
+                             Return False
                          End If
 
                          ' now remove any potentially left over result files or diagrams
                          removeResultsDiagrams(c)
-
-                         ' reflect running state in debug label...
-                         theRibbon.InvalidateControl("debug")
 
                          ' a blank separator indicates additional arguments, separate argument passing because of possible blanks in path -> need quotes around path + scriptname
                          ' assumption: scriptname itself may not have blanks in it.
@@ -661,40 +620,33 @@ Public Module ScriptAddin
                          fullScriptPath = curWbPrefix + scriptpath
 
                          Dim passedDefDicCounter As Integer = c ' need this against unwanted side effects in lambda expression next
+
                          ' blocking wait for finish of script dialog
                          Await Task.Run(Sub()
                                             ' first create process along with output window
                                             theScriptOutput = New ScriptOutput(passedDefDicCounter)
-                                            ' get out in case of any errors.
+                                            ' if the script process had any starting errors get out.
                                             If theScriptOutput.errMsg <> "" Then Exit Sub
-                                            theScriptOutput.TopMost = True
-                                            ' hide script output if not in debug mode
-                                            If Not debugScript Then
-                                                theScriptOutput.Opacity = 0
-                                                theScriptOutput.ShowInTaskbar = False
-                                            Else
-                                                theScriptOutput.Opacity = 100
-                                                theScriptOutput.ShowInTaskbar = True
-                                            End If
-                                            ' now show output window topmost
-                                            theScriptOutput.BringToFront()
+                                            ' reflect running state in debug label...
+                                            theRibbon.InvalidateControl("debug")
                                             theScriptOutput.ShowDialog()
                                         End Sub)
-                         ' any errors go into errMsg and are accumulated in ErrMsg for all script definitions, but we continue with the next in case of errors
-                         ErrMsg += theScriptOutput.errMsg
-                         ' if a script was killed, we don't want to call finishScriptprocess() as this would try to get results and diagrams for a script that was not finished
-                         If ScriptProcessKilled(c) > 0 Then
-                             skipFinishProcess = True
-                             ScriptProcessKilled(c) = -1
-                         End If
-                         ScriptProcessDic(c) = -1
+
                          ScriptRunDic(c) = False
                          ' reflect running state in debug label...
                          theRibbon.InvalidateControl("debug")
+                         ' if a script was terminated, we don't want to call finishScriptprocess() as this would try to get results and diagrams for a script that was not finished
+                         If theScriptOutput.errMsg = "terminated" Then
+                             skipFinishProcess = True
+                             Exit For
+                         Else
+                             ' any errors go into errMsg and are accumulated in ErrMsg for all script definitions, but we continue with the next in case of errors
+                             ErrMsg += theScriptOutput.errMsg
+                         End If
                      Next
 
                      ' after all scripts were finished and no ErrMsg from prepareParam or script, continue with result collection
-                     If ErrMsg = "" And Not skipFinishProcess Then finishScriptprocess()
+                     If Not skipFinishProcess Then finishScriptprocess()
                      ' reset current dir
                      Directory.SetCurrentDirectory(previousDir)
                      Return True
@@ -996,11 +948,14 @@ Public Module ScriptAddin
     End Sub
 
     ''' <summary>Msgbox that avoids further Msgboxes (click Yes) or cancels run altogether (click Cancel)</summary>
-    ''' <param name="message"></param>
+    ''' <param name="message">the message to be shown/logged</param>
+    ''' <param name="SuppressAvoidChoice">suppres the possibility choose to avoid further msgboxes</param>
+    ''' <param name="IsWarning">is the message a warning</param>
+    ''' <param name="calling">optional override of theMethod.ReflectedType.FullName + theMethod.Name</param>
     ''' <returns>True if further Msgboxes should be avoided, False otherwise</returns>
-    Public Function UserMsg(message As String, Optional SuppressAvoidChoice As Boolean = False, Optional IsWarning As Boolean = False) As Boolean
+    Public Function UserMsg(message As String, Optional SuppressAvoidChoice As Boolean = False, Optional IsWarning As Boolean = False, Optional calling As String = "") As Boolean
         Dim theMethod As Object = (New System.Diagnostics.StackTrace).GetFrame(1).GetMethod
-        Dim caller As String = theMethod.ReflectedType.FullName & "." & theMethod.Name
+        Dim caller As String = IIf(calling <> "", calling, theMethod.ReflectedType.FullName & "." & theMethod.Name)
         WriteToLog(message, If(IsWarning, EventLogEntryType.Warning, EventLogEntryType.Information), caller)
         If nonInteractive Then Return False
         theRibbon.InvalidateControl("showLog")
@@ -1020,10 +975,11 @@ Public Module ScriptAddin
     ''' <param name="questionType">optionally pass question box type, default MsgBoxStyle.OKCancel</param>
     ''' <param name="questionTitle">optionally pass a title for the msgbox instead of default DBAddin Question</param>
     ''' <param name="msgboxIcon">optionally pass a different Msgbox icon (style) instead of default MsgBoxStyle.Question</param>
+    ''' <param name="calling">optional override of theMethod.ReflectedType.FullName + theMethod.Name</param>
     ''' <returns>choice as MsgBoxResult (Yes, No, OK, Cancel...)</returns>
-    Public Function QuestionMsg(theMessage As String, Optional questionType As MsgBoxStyle = MsgBoxStyle.OkCancel, Optional questionTitle As String = "ScriptAddin Question", Optional msgboxIcon As MsgBoxStyle = MsgBoxStyle.Question) As MsgBoxResult
+    Public Function QuestionMsg(theMessage As String, Optional questionType As MsgBoxStyle = MsgBoxStyle.OkCancel, Optional questionTitle As String = "ScriptAddin Question", Optional msgboxIcon As MsgBoxStyle = MsgBoxStyle.Question, Optional calling As String = "") As MsgBoxResult
         Dim theMethod As Object = (New System.Diagnostics.StackTrace).GetFrame(1).GetMethod
-        Dim caller As String = theMethod.ReflectedType.FullName + "." + theMethod.Name
+        Dim caller As String = IIf(calling <> "", calling, theMethod.ReflectedType.FullName + "." + theMethod.Name)
         WriteToLog(theMessage, If(msgboxIcon = MsgBoxStyle.Critical, EventLogEntryType.Warning, EventLogEntryType.Information), caller) ' to avoid pop up of trace log
         If nonInteractive Then
             If questionType = MsgBoxStyle.OkCancel Then Return MsgBoxResult.Cancel
@@ -1064,26 +1020,28 @@ Public Module ScriptAddin
 
     ''' <summary>Logs error messages</summary>
     ''' <param name="LogMessage">the message to be logged</param>
-    Public Sub LogError(LogMessage As String)
+    ''' <param name="calling">optional override of theMethod.ReflectedType.FullName + theMethod.Name</param>
+    Public Sub LogError(LogMessage As String, Optional calling As String = "")
         Dim theMethod As Object = (New System.Diagnostics.StackTrace).GetFrame(1).GetMethod
-        Dim caller As String = theMethod.ReflectedType.FullName + "." + theMethod.Name
+        Dim caller As String = IIf(calling <> "", calling, theMethod.ReflectedType.FullName + theMethod.Name)
         WriteToLog(LogMessage, EventLogEntryType.Error, caller)
     End Sub
 
     ''' <summary>Logs warning messages</summary>
     ''' <param name="LogMessage">the message to be logged</param>
-    Public Sub LogWarn(LogMessage As String)
+    Public Sub LogWarn(LogMessage As String, Optional calling As String = "")
         Dim theMethod As Object = (New System.Diagnostics.StackTrace).GetFrame(1).GetMethod
-        Dim caller As String = theMethod.ReflectedType.FullName + "." + theMethod.Name
+        Dim caller As String = IIf(calling <> "", calling, theMethod.ReflectedType.FullName + theMethod.Name)
         WriteToLog(LogMessage, EventLogEntryType.Warning, caller)
     End Sub
 
     ''' <summary>Logs informational messages</summary>
     ''' <param name="LogMessage">the message to be logged</param>
-    Public Sub LogInfo(LogMessage As String)
+    ''' <param name="calling">optional override of theMethod.ReflectedType.FullName + theMethod.Name</param>
+    Public Sub LogInfo(LogMessage As String, Optional calling As String = "")
         If DebugAddin Then
             Dim theMethod As Object = (New System.Diagnostics.StackTrace).GetFrame(1).GetMethod
-            Dim caller As String = theMethod.ReflectedType.FullName + "." + theMethod.Name
+            Dim caller As String = IIf(calling <> "", calling, theMethod.ReflectedType.FullName + "." + theMethod.Name)
             WriteToLog(LogMessage, EventLogEntryType.Information, caller)
         End If
     End Sub

@@ -1,12 +1,10 @@
-﻿Imports System.Configuration
-Imports System.Runtime.InteropServices
-Imports System.Windows.Forms
-Imports ExcelDna.Integration
+﻿Imports ExcelDna.Integration
 Imports ExcelDna.Integration.CustomUI
 Imports ExcelDna.Logging
 Imports Microsoft.Office.Interop
-Imports Microsoft.Office.Interop.Excel
 Imports Microsoft.Vbe.Interop
+Imports System.Configuration
+Imports System.Runtime.InteropServices
 
 ''' <summary>Events from Ribbon</summary>
 <ComVisible(True)>
@@ -42,13 +40,14 @@ Public Class MenuHandler
             "<dialogBoxLauncher><button id='dialog' label='About Scriptaddin' onAction='showAboutbox' tag='5' screentip='Show Aboutbox (and be able to refresh ScriptDefinitions from there)'/></dialogBoxLauncher></group>" +
             "<group id='ScriptsGroup' label='Run Scripts defined in WB/sheet names'>"
         Dim presetSheetButtonsCount As Integer = Int16.Parse(ScriptAddin.fetchSetting("presetSheetButtonsCount", "15"))
-        Dim thesize As String = IIf(presetSheetButtonsCount < 15, "normal", "large")
+        Dim thesize As String = IIf(presetSheetButtonsCount > 15, "normal", "large")
         For i As Integer = 0 To presetSheetButtonsCount
             customUIXml = customUIXml + "<dynamicMenu id='ID" + i.ToString() + "' " +
                                             "size='" + thesize + "' getLabel='getSheetLabel' imageMso='SignatureLineInsert' " +
                                             "screentip='Select script to run' " +
                                             "getContent='getDynMenContent' getVisible='getDynMenVisible'/>"
         Next
+        customUIXml += "<dialogBoxLauncher><button id='namedialog' label='Open Name Manager' onAction='showNameMgr' tag='6' screentip='Show Name Manager to quickly redefine Script Definition Ranges'/></dialogBoxLauncher>"
         customUIXml += "</group></tab></tabs></ribbon></customUI>"
         Return customUIXml
     End Function
@@ -99,16 +98,7 @@ Public Class MenuHandler
             Exit Sub
         End If
         ScriptAddin.SkipScriptAndPreparation = My.Computer.Keyboard.CtrlKeyDown
-        Dim origSelection As Range = ExcelDna.Integration.ExcelDnaUtil.Application.Selection
-        Try
-            ScriptAddin.ScriptDefinitionRange.Parent.Select()
-        Catch ex As Exception
-            ScriptAddin.UserMsg("Selection of worksheet of Script Definition Range not possible (probably because you're editing a cell)!", True, True)
-        End Try
-        ScriptAddin.ScriptDefinitionRange.Select()
         errStr = ScriptAddin.startScriptprocess()
-        origSelection.Parent.Select()
-        origSelection.Select()
         If errStr <> "" Then ScriptAddin.UserMsg(errStr, True, True)
         turnOffDesignMode()
     End Sub
@@ -205,6 +195,21 @@ Public Class MenuHandler
         Next
         Dim runningName As String = ""
         Try : runningName = ScriptAddin.ScriptDefinitionRange.Name.Name.Replace("Script_", "") : Catch ex As Exception : End Try
+        If Not IsNothing(ScriptAddin.theScriptOutput) Then
+            If ScriptAddin.debugScript Then
+                ' now show output window topmost
+                ScriptAddin.theScriptOutput.Opacity = 1.0
+                ScriptAddin.theScriptOutput.Refresh()
+                ScriptAddin.theScriptOutput.ScrollControlIntoView(ScriptAddin.theScriptOutput.ScriptOutputTextbox)
+                ScriptAddin.theScriptOutput.BringToFront()
+                ' toggling taskbar visibility is not possible (winform bug)
+                'ScriptAddin.theScriptOutput.ShowInTaskbar = True
+            Else
+                ScriptAddin.theScriptOutput.Opacity = 0.0
+                ' toggling taskbar visibility is not possible (winform bug)
+                'ScriptAddin.theScriptOutput.ShowInTaskbar = False
+            End If
+        End If
         Return IIf(scriptRunning < 0, "toggle script output", runningName + ": " + CStr(scriptRunning))
     End Function
 
@@ -218,20 +223,6 @@ Public Class MenuHandler
         If control.Id = "debug" Then
             ScriptAddin.debugScript = pressed
             ScriptAddin.setUserSetting("debugScript", pressed.ToString())
-            If Not IsNothing(ScriptAddin.theScriptOutput) Then
-                If pressed Then
-                    ScriptAddin.theScriptOutput.Opacity = 1.0
-                    ScriptAddin.theScriptOutput.Refresh()
-                    ScriptAddin.theScriptOutput.ScrollControlIntoView(ScriptAddin.theScriptOutput.ScriptOutputTextbox)
-                    ScriptAddin.theScriptOutput.BringToFront()
-                    ' toggling taskbar visibility is not possible (winform bug)
-                    'ScriptAddin.theScriptOutput.ShowInTaskbar = True
-                Else
-                    ScriptAddin.theScriptOutput.Opacity = 0.0
-                    ' toggling taskbar visibility is not possible (winform bug)
-                    'ScriptAddin.theScriptOutput.ShowInTaskbar = False
-                End If
-            End If
             ' invalidate to reflect the change in the toggle buttons image
             ScriptAddin.theRibbon.InvalidateControl(control.Id)
         End If
@@ -242,6 +233,16 @@ Public Class MenuHandler
     Public Sub showAboutbox(control As IRibbonControl)
         Dim myAbout As New AboutBox1
         myAbout.ShowDialog()
+        turnOffDesignMode()
+    End Sub
+
+    ''' <summary>small helper button shows the Name Manager for quick redefinition of script def ranges</summary>
+    Public Sub showNameMgr(control As IRibbonControl)
+        Try
+            ExcelDnaUtil.Application.Dialogs(Excel.XlBuiltInDialog.xlDialogNameManager).Show()
+        Catch ex As Exception
+            UserMsg("The name manager dialog can't be displayed, maybe you are in the formula/cell editor?", "Name manager dialog display")
+        End Try
         turnOffDesignMode()
     End Sub
 
@@ -263,6 +264,7 @@ Public Class MenuHandler
         Return ScriptAddin.Scriptcalldefnames(index)
     End Function
 
+    ''' <summary>currently selected script (used for displaying in the script dropdown and for workbook save)</summary>
     Private selectedScript As Integer
 
     ''' <summary>after selection of script used to return the selected script</summary>
@@ -361,7 +363,7 @@ Public Class MenuHandler
         Dim xmlString As String = "<menu xmlns='http://schemas.microsoft.com/office/2009/07/customui'>"
         Dim currentSheet As String = ScriptAddin.ScriptDefsheetMap(control.Id)
         For Each nodeName As String In ScriptAddin.ScriptDefsheetColl(currentSheet).Keys
-            xmlString = xmlString + "<button id='" + nodeName + "' label='run " + nodeName + "' imageMso='SignatureLineInsert' onAction='startScript' tag ='" + currentSheet + "' screentip='run " + nodeName + " ScriptDefinition' supertip='runs script defined in " + nodeName + " ScriptAddin range on sheet " + currentSheet + "' />"
+            xmlString = xmlString + "<button id='" + nodeName + "' label='run " + nodeName + "' imageMso='SignatureLineInsert' onAction='startScript' tag ='" + currentSheet + "' screentip='run " + nodeName + " ScriptDefinition' supertip='runs script defined in " + nodeName + " ScriptAddin range on sheet " + currentSheet + " (keeping ctrl button pressed skips preparation and script execution, only fetching results; keeping shift button pressed adds a command button for the selected script))' />"
         Next
         xmlString += "</menu>"
         Return xmlString

@@ -50,7 +50,9 @@ Partial Class ScriptOutput
         Me.Icon = CType(resources.GetObject("$this.Icon"), System.Drawing.Icon)
         Me.KeyPreview = True
         Me.Name = "ScriptOutput"
+        Me.ShowInTaskbar = False
         Me.Text = "Script Output"
+        Me.TopMost = True
         Me.ResumeLayout(False)
 
     End Sub
