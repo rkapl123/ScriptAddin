@@ -176,3 +176,6 @@ Additionally, you can find an `insert Example` mechanism in this dropdown that a
 # Building
 
 All packages necessary for building are contained, simply open ScriptAddin.sln and build the solution. The script deployForTest.cmd can be used to deploy the built xll and config to %appdata%\Microsoft\AddIns
+
+### API documentation
+[ScriptAddin API documentation generated with livedoc](devdoc/index.htm).
