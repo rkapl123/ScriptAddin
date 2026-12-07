@@ -12,8 +12,8 @@ Imports System.Threading.Tasks
 
 ''' <summary>The main functions for working with ScriptDefinitions (named ranges in Excel) and starting the Script processes (writing input, invoking scripts and retrieving results)</summary>
 Public Module ScriptAddin
+    ''' <summary>excel range names cannot exceed this length</summary>
     Public Const excelNamesLengthLimit = 31
-
     ''' <summary>the selected index of the script executable (R, Python,...)</summary>
     Public selectedScriptExecutable As Integer
     ''' <summary>script type for calling scripts (could be R, perl, etc)</summary>
@@ -87,6 +87,8 @@ Public Module ScriptAddin
     Public previousDir As String
     ''' <summary>form/window for the script output, only one can be managed here</summary>
     Public theScriptOutput As ScriptOutput = Nothing
+    ''' <summary>list of executables for the different script types</summary>
+    Public ScriptExecutables As List(Of String)
 
     ''' <summary>startScriptprocess: started from GUI (button) and accessible from VBA (via Application.Run)</summary>
     ''' <returns>Error message or null string in case of success</returns>
@@ -130,6 +132,7 @@ Public Module ScriptAddin
             ScriptFileSuffix = ""
             StdErrMeansError = True
             If IsNothing(ScriptDefinitionRange) Then Return "No ScriptDefinitionRange available!"
+            ' for each row collect the three columns (type, value, path) and store them in ScriptDefDic
             For Each defRow As Range In ScriptDefinitionRange.Rows
                 Dim deftype As String, defval As String, deffilepath As String
                 deftype = LCase(defRow.Cells(1, 1).Value2)
@@ -138,11 +141,13 @@ Public Module ScriptAddin
                 deffilepath = defRow.Cells(1, 3).Value2
                 deffilepath = If(deffilepath = vbNullString, "", deffilepath)
                 If (deftype = "exec" Or deftype = "rexec") Then
+                    ' exec and rexec are the same, but rexec is kept for backward compatibility
                     If defval <> "" Then
                         ScriptExec = defval
                         ScriptExecArgs = deffilepath
                     End If
                 ElseIf deftype = "skipscript" Or deftype = "script" Then
+                    ' script and skipscript are the same in containing scripts, skipscript is used to signal that the script should be skipped in execution 
                     If defval <> "" Then
                         ReDim Preserve ScriptDefDic("scripts")(ScriptDefDic("scripts").Length)
                         ScriptDefDic("scripts")(ScriptDefDic("scripts").Length - 1) = defval
@@ -1045,8 +1050,6 @@ Public Module ScriptAddin
             WriteToLog(LogMessage, EventLogEntryType.Information, caller)
         End If
     End Sub
-
-    Public ScriptExecutables As List(Of String)
 
     ''' <summary>initialize the ScriptExecutables list</summary>
     Public Sub initScriptExecutables()

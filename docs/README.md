@@ -2,7 +2,7 @@ Script Addin provides an easy way to define and run script interactions started 
 
 # Using ScriptAddin
 
-Running an script is simply done by selecting the desired executable (R, Python, Perl, whatever was defined) on the dropdown "ScriptExecutable" in the Script Addin Ribbon Tab and clicking "run <ScriptDefinition>"
+Running a script is simply done by selecting the desired executable (R, Python, Perl, whatever was defined) on the dropdown "ScriptExecutable" in the Script Addin Ribbon Tab and clicking "run <ScriptDefinition>"
 beneath the Sheet-button in the Ribbon group "Run Scripts defined in WB/sheets names". With an activated "toggle script output" toggle button the script output is shown in an opened window (can be hidden again).
 Selecting the Script definition in the ScriptDefinition dropdown highlights the specified definition range.
 
@@ -89,7 +89,7 @@ Known Issues/Enhancements:
 - Output redirected to the script output window is usually block buffered, so for more interactivity enable any buffer flushing (e.g. in Perl done with `$| = 1;`). Buffer flushing however only works if newlines are printed, so output is still not seen until `\n`!
 - Input in the script output window is returning ALL key char values, so `my $val = <STDIN>;` with user input of `a<Backspace key pressed>b` will yield `a<BkSpc>b` in `$val` instead of `b`.
 - [ ] Implement a faster way to save textfiles from excel
-- toggling script output window during execution doesn't hide the script output from the taskbar (or show it there when it was hidden), this can't be done due to a bug in winforms, it is only correct when starting the script anew.
+- the script output window is not shown in the taskbar as toggling this can't be done due to a bug in winforms (only set correctly when creating the form anew).
 
 # Installation of ScriptAddin and Settings
 
@@ -122,7 +122,7 @@ Adapt the settings in ScriptAddin.xll.config:
     <add key="ExePathCscript" value="C:\Windows\System32\cscript.exe" />
     <add key="FSuffixCscript" value=".js" />
     <add key="presetSheetButtonsCount" value="24"/> : the preset maximum Button Count for Sheets (if you expect more sheets with ScriptDefinitions, you can set it accordingly)
-    <add key="DebugAddin" value="True"/> : activate Info messages in Log Display to debug addin.
+    <add key="DebugAddin" value="True"/> : writes debug information into Information-level messages in Log Display (needs filter type="System.Diagnostics.EventTypeFilter" to be set to "Information").
     <add key="disableSettingsDisplay" value="addin"/> : enter a name here for settings that should not be available for viewing/editing to the user (addin: ScriptAddin.xll.config, central: ScriptAddinCentral.config, user: ScriptAddinUser.config).
     <add key="LocalHelp" value="\\LocalPath\to\LocalHelp.htm" /> : If you download this page to your local site, put it there to have it offline.
     <add key="localUpdateFolder" value="" /> : For updating the Script-Addin Version, you can provide an alternative folder, where the deploy script and the files are maintained for other users.
@@ -151,7 +151,7 @@ Adapt the settings in ScriptAddin.xll.config:
 In the ScriptAddinUser.config setting file, there are two settings that are persisted by the addin itself, so they should not really be changed:
 ```XML
   <appSettings>
-    <add key="debugScript" value="True"/> : whether the script output is active or inactive
+    <add key="debugScript" value="True"/> : whether the script output window is active or inactive
     <add key="selectedScriptExecutable" value="0"/> : the currently selected executable for script execution (with dropdown ScriptExecutable)
   </appSettings>
 ```
@@ -171,7 +171,7 @@ The minimum requirement for a scripting engine to be regarded as selectable/usab
 
 There are three settings files which can be used to create a central setting repository (`<appSettings file="your.Central.Configfile.Path">`) along with a user specific overriding mechanism (`<UserSettings configSource="ScriptAddinUser.config"/>`) defined in the application config file ScriptAddin.xll.config. All three settings files can be accessed in the ribbon bar beneaht the dropdown `Settings`.
 
-Additionally you can find an `insert Example` mechanism in this dropdown that adds an example script definition range with the above described definition types and example configs.
+Additionally, you can find an `insert Example` mechanism in this dropdown that adds an example script definition range with the above described definition types and example configs.
 
 # Building
 

@@ -1,0 +1,28 @@
+<html><head><title>prepareParam(Int32, String, ref Range, ref String, ref String, String)</title><link href="styles/default.css" type="text/css" rel="stylesheet" /></head><body><div class="header"> </div><br class="clear" /><div class="navigation"><ul><li><a href="index.htm">Documentation</a></li></ul><ul><li><a class="" href="4294967296-ScriptAddin.htm">ScriptAddin</a><ul><li><a class="" href="4294967842.htm">ScriptAddin</a><ul><li><a class="" href="4294967842-Methods.htm">Methods</a><ul><li><a class="current" href="4294967850.htm">prepareParam</a><ul /></li></ul></li></ul></li></ul></li></ul></div><div class="content"><h1>prepareParam(Int32, String, ref Range, ref String, ref String, String) Method</h1><div class="summary">prepare parameter (script, args, results, diags) for usage in invokeScripts, storeArgs, getResults and getDiags</div><div class="details"><span class="namespace"><em>Namespace:</em> <a href="4294967296-ScriptAddin.htm">ScriptAddin</a></span><span class="assembly"><em>Assembly:</em> ScriptAddin in (ScriptAddin.dll)
+								</span></div>
+        <div class="syntax">
+            <h2>Syntax</h2>
+            <pre><span class="keyword">private</span> <span class="keyword">static</span> <span class="keyword">string</span> prepareParam(
+	<span class="keyword">int</span> index,
+	<span class="keyword">string</span> name,
+	<span class="keyword">ref</span> Range ScriptDataRange,
+	<span class="keyword">ref</span> <span class="keyword">string</span> returnName,
+	<span class="keyword">ref</span> <span class="keyword">string</span> returnPath,
+	<span class="keyword">string</span> ext
+	)</pre>
+        </div>
+    <div class="parameters"><h3>Parameters</h3><dl><dt>index</dt><dd><div>
+				Type:
+				Int32</div><div>index of parameter to be prepared in ScriptDefDic</div></dd><dt>name</dt><dd><div>
+				Type:
+				String</div><div>name (type) of parameter: scripts, scriptrng, args, results, diags</div></dd><dt>ScriptDataRange</dt><dd><div>
+				Type:
+				<a href="4294968092.htm">Range</a></div><div>returned Range of data area for scriptrng, args, results and diags</div></dd><dt>returnName</dt><dd><div>
+				Type:
+				String</div><div>returned name of data file for the parameter: same as range name</div></dd><dt>returnPath</dt><dd><div>
+				Type:
+				String</div><div>returned path of data file for the parameter</div></dd><dt>ext</dt><dd><div>
+				Type:
+				String</div><div>extension of filename that should be used for file containing data for that type (e.g. txt for args/results or png for diags)</div></dd></dl></div><div class="return"><h3>Returns</h3><div class="item">String</div><div class="returns">True if success, False otherwise</div></div></div><div class="footer">
+			Produced by the <a href="https://livedocumenter.barryjones.me.uk/">Live Documenter</a>.
+		</div></body></html>

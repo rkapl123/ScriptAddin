@@ -1,0 +1,58 @@
+<html>
+	<head>
+		<title>Class Library Documentation</title>
+		<link href="styles/default.css" type="text/css" rel="stylesheet"/>
+	</head>
+	<body>
+		<div class="header"> </div>
+		<br class="clear"/>
+		<div class="navigation">
+			<ul>
+				<li>
+					<a class="current" href="index.htm">Documentation</a>
+				</li>
+			</ul>
+			<ul>
+				<li>
+					<a href="4294967296-ScriptAddin.htm">Script Addin</a>
+				</li>
+			</ul>
+		</div>
+		<div class="content">
+			<h1>Class Library Documentation</h1>
+			<h2 id="overview">Overview</h2>
+			<p>Script Addin provides an easy way to define and run script interactions started from Excel</p>
+			<ul>
+			<p>Running a script is simply done by selecting the desired executable (R, Python, Perl, whatever was defined) on the dropdown "ScriptExecutable" in the Script Addin Ribbon Tab and clicking "run (ScriptDefinition)"
+			beneath the Sheet-button in the Ribbon group "Run Scripts defined in WB/sheets names". With an activated "toggle script output" toggle button the script output is shown in an opened window (can be hidden again).
+			Selecting the Script definition in the ScriptDefinition dropdown highlights the specified definition range.</p>
+
+			<p>When running scripts, following is executed:</p>
+			<li>The input arguments (arg, see below) are  written to files</li>
+			<li>(optional, if defined) the scripts defined inside Excel are written,</li>
+			<li>defined/written scripts are called using the executable located in ExePath/exec (see settings) and</li>
+			<li>the defined results/diagrams that were written to files are read and placed in Excel.</li>
+
+			<p>When holding the Ctrl-Key pressed while clicking "run (ScriptDefinition)", only step 4 is executed, skipping steps 1 to 3. This allows to quickly reinsert changed or deleted results/diagrams in Excel.</p>
+			<p>When holding the Shift-Key pressed while clicking "run (ScriptDefinition)", a control button is added for the selected script definition if the name of the script definition range is either workbook-wide or on the currently active sheet (and the name is not longer than 31 characters). Using this button the script can be executed in the same way as with the ScriptDefinition dropdown. When the button is added, design mode for buttons is automatically turned on to allow changing properties and size. As soon as any other GUI element is activated in the ScriptAddin ribbon, design mode is turned off again.</p>
+
+			<p>Script Addin has three code modules and the three form GUI Modules, which are mapped to the following source files:</p>
+			<h3 id="addin-modules">Addin modules</h3>
+			<ul>
+			<li>MenuHandler.vb - the ExcelRibbon derived MenuHandler class takes care of all Ribbon Menu related aspects.</li>
+			<li>ScriptAddin.vb - Main Addin Module used for parsing definitions, preparing input (arguments and scripts), executing scripts and reading output (results, diagrams), also holds all global variables</li>
+			<li>AddInEvents.vb - AddIn Connection class, also handling Events from Excel (Open, Close, Activate)</li>
+			</ul>
+			<h3 id="addin-gui-modules">Addin GUI modules</h3>
+			<ul>
+			<li>AboutBox.vb - About box: used to provide information about version/buildtime and links for local help and project homepage</li>
+			<li>ScriptOutput.vb - The output dialog of the executable which is running the script. Normal output is white, error output is red, informations of the addin are yellow</li>
+			<li>EditSettings.vb - Dialog used to display and edit the three levels of ScriptAddin settings (user, global and addin)</li>
+			</ul>
+			<h2><a href="https://rkapl123.github.io/ScriptAddin">Back to Script Addin</a></h2>
+		</div>
+		<div class="footer">
+			Produced by the <a href="https://livedocumenter.barryjones.me.uk/">Live Documenter</a>.
+		</div>
+	</body>
+</html>

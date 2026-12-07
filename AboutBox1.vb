@@ -1,11 +1,13 @@
-﻿Imports System.Configuration
-Imports System.Diagnostics
+﻿Imports System.Diagnostics
 Imports System.IO
+Imports System.Runtime.InteropServices
 
 ''' <summary>About box: used to provide information about version/buildtime and links for local help and project homepage</summary>
 Public NotInheritable Class AboutBox1
     ''' <summary>flag for quitting excel after closing (set on CheckForUpdates_Click)</summary>
     Public quitExcelAfterwards As Boolean = False
+    ''' <summary>Excel and .NET version info</summary>
+    Dim ExcelVersion As String = ""
 
     ''' <summary>set up Aboutbox</summary>
     ''' <param name="sender"></param>
@@ -19,12 +21,17 @@ Public NotInheritable Class AboutBox1
                 sModuleInfo = FileDateTime(sModule).ToString()
             End If
         Next
+
+        ' collect version information from Excel
+        Try : ExcelVersion = vbCrLf + "Excel: " + System.Diagnostics.FileVersionInfo.GetVersionInfo(System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName).ProductVersion : Catch ex As Exception : End Try
+        ' and .NET runtime
+        Try : ExcelVersion += vbCrLf + RuntimeInformation.FrameworkDescription : Catch ex As Exception : End Try
         Me.LabelProductName.Text = "ScriptAddin Help"
         Me.Text = String.Format("About {0}", My.Application.Info.Title)
         Me.LabelVersion.Text = String.Format("Version {0}, build-time: {1}", My.Application.Info.Version.ToString, sModuleInfo)
         Me.LabelCopyright.Text = My.Application.Info.Copyright
         Me.LabelCompanyName.Text = "Help and Sources on: " + My.Application.Info.CompanyName
-        Me.TextBoxDescription.Text = My.Application.Info.Description
+        Me.TextBoxDescription.Text = My.Application.Info.Description + ExcelVersion
         checkForUpdate(False)
     End Sub
 
@@ -119,14 +126,14 @@ Public NotInheritable Class AboutBox1
         Loop Until response Is Nothing
         ' get out if no newer version found
         If curRevision = My.Application.Info.Version.Revision Then
-            Me.TextBoxDescription.Text = My.Application.Info.Description + vbCrLf + vbCrLf + "You have the latest version (" + updatesMajorVersion + curRevision.ToString() + ")."
+            Me.TextBoxDescription.Text = My.Application.Info.Description + ExcelVersion + vbCrLf + "You have the latest version (" + updatesMajorVersion + curRevision.ToString() + ")."
             Me.TextBoxDescription.BackColor = Drawing.Color.FromKnownColor(Drawing.KnownColor.Control)
             Me.CheckForUpdates.Text = "no Update ..."
             Me.CheckForUpdates.Enabled = False
             Me.Refresh()
             Exit Sub
         Else
-            Me.TextBoxDescription.Text = My.Application.Info.Description + vbCrLf + vbCrLf + "A new version (" + updatesMajorVersion + curRevision.ToString() + ") is available " + IIf(localUpdateFolder <> "", "in " + localUpdateFolder, "on github")
+            Me.TextBoxDescription.Text = My.Application.Info.Description + ExcelVersion + vbCrLf + "A new version (" + updatesMajorVersion + curRevision.ToString() + ") is available " + IIf(localUpdateFolder <> "", "in " + localUpdateFolder, "on github")
             Me.TextBoxDescription.BackColor = Drawing.Color.DarkOrange
             Me.CheckForUpdates.Text = "get Update ..."
             Me.CheckForUpdates.Enabled = True
@@ -158,7 +165,7 @@ Public NotInheritable Class AboutBox1
             Exit Sub
         End Try
 
-        Me.TextBoxDescription.Text = My.Application.Info.Description + vbCrLf + vbCrLf + "Downloading new version from " + urlFile
+        Me.TextBoxDescription.Text = My.Application.Info.Description + ExcelVersion + vbCrLf + "Downloading new version from " + urlFile
         Me.Refresh()
         ' get the new version zip-file
         Dim requestGet As Net.HttpWebRequest = Net.WebRequest.Create(urlFile)
@@ -177,7 +184,7 @@ Public NotInheritable Class AboutBox1
             End Using
         End If
         response.Close()
-        Me.TextBoxDescription.Text = My.Application.Info.Description + vbCrLf + vbCrLf + "Extracting " + urlFile + " to " + updatesDownloadFolder
+        Me.TextBoxDescription.Text = My.Application.Info.Description + ExcelVersion + vbCrLf + "Extracting " + urlFile + " to " + updatesDownloadFolder
         Me.Refresh()
         ' now extract the downloaded file and open the Distribution folder, first remove any existing folder...
         Try
@@ -188,7 +195,7 @@ Public NotInheritable Class AboutBox1
         Catch ex As Exception
             ScriptAddin.UserMsg("Error when extracting new version: " + ex.Message())
         End Try
-        Me.TextBoxDescription.Text = My.Application.Info.Description + vbCrLf + vbCrLf + "New version in " + updatesDownloadFolder + AddinName + updatesMajorVersion + curRevision.ToString() + "\Distribution, start deployAddin.cmd to install the new Version."
+        Me.TextBoxDescription.Text = My.Application.Info.Description + ExcelVersion + vbCrLf + "New version in " + updatesDownloadFolder + AddinName + updatesMajorVersion + curRevision.ToString() + "\Distribution, start deployAddin.cmd to install the new Version."
         Me.Refresh()
         Try
             System.Diagnostics.Process.Start("explorer.exe", updatesDownloadFolder + AddinName + updatesMajorVersion + curRevision.ToString() + "\Distribution")

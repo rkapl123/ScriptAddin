@@ -26,4 +26,5 @@ If "%answr%"=="r" (
 	copy /Y ScriptAddinCentral.config Distribution
 	copy /Y ScriptAddinUser.config Distribution
 )
+cscript replaceXMLdocFaults.vbs
 pause

@@ -11,7 +11,7 @@ Public Class ScriptOutput
     ''' <summary>any error messages passed by the script or arising when starting the process</summary>
     Public errMsg As String = ""
 
-    ' mapping for ANSI colors (VT 100 terminal), taken and adapted from https://ss64.com/nt/syntax-ansi.html
+    ''' <summary>mapping for ANSI foreground colors (VT 100 terminal), taken and adapted from https://ss64.com/nt/syntax-ansi.html''' </summary>
     Private ReadOnly fgColDic As New Dictionary(Of String, System.Drawing.Color) From {
         {"30", System.Drawing.Color.Black},
         {"31", System.Drawing.Color.IndianRed},
@@ -31,6 +31,7 @@ Public Class ScriptOutput
         {"97", System.Drawing.Color.White}
     }
 
+    ''' <summary>mapping for ANSI background colors (VT 100 terminal), taken and adapted from https://ss64.com/nt/syntax-ansi.html''' </summary>
     Private ReadOnly bgColDic As New Dictionary(Of String, System.Drawing.Color) From {
         {"40", System.Drawing.Color.Black},
         {"41", System.Drawing.Color.DarkRed},
@@ -50,7 +51,7 @@ Public Class ScriptOutput
         {"107", System.Drawing.Color.White}
     }
 
-    ''' <summary>form initialization</summary>
+    ''' <summary>form initialization and script starting</summary>
     Public Sub New(c As Integer)
         ' This call is required by the designer.
         InitializeComponent()
@@ -95,7 +96,7 @@ Public Class ScriptOutput
             cmd.BeginOutputReadLine()
             cmd.BeginErrorReadLine()
         Catch ex As Exception
-            ScriptAddin.UserMsg("Error occurred when invoking script '" + ScriptAddin.fullScriptPath + "\" + ScriptAddin.script + "', using '" + ScriptAddin.ScriptExec + "'" + ex.Message + vbCrLf, True, True)
+            ScriptAddin.UserMsg("Error occurred when starting " + ScriptAddin.ScriptExec + ScriptAddin.ScriptExecArgs + " """ + ScriptAddin.fullScriptPath + "\" + ScriptAddin.script + """ " + ScriptAddin.scriptarguments + "': " + ex.Message + vbCrLf, True, True)
             Me.errMsg = ex.Message
         End Try
     End Sub
@@ -170,18 +171,20 @@ Public Class ScriptOutput
     ''' <param name="textCol">text foreground color</param>
     ''' <param name="backCol">text background color</param>
     Private Sub appendTxt(theText As String, textCol As System.Drawing.Color, backCol As System.Drawing.Color)
-        Dim pos As Integer = ScriptOutputTextbox.TextLength
-        ScriptOutputTextbox.AppendText(theText)
-        If textCol <> System.Drawing.Color.White Or backCol <> System.Drawing.Color.Black Then
-            ' select text to be colored
-            ScriptOutputTextbox.Select(pos, theText.Length)
-            ScriptOutputTextbox.SelectionColor = textCol
-            ScriptOutputTextbox.SelectionBackColor = backCol
-            ' deselect the text
-            ScriptOutputTextbox.Select(pos + theText.Length, 0)
-            ScriptOutputTextbox.AppendText("")
-        End If
-        ScriptOutputTextbox.ScrollToCaret()
+        Try
+            Dim pos As Integer = ScriptOutputTextbox.TextLength
+            ScriptOutputTextbox.AppendText(theText)
+            If textCol <> System.Drawing.Color.White Or backCol <> System.Drawing.Color.Black Then
+                ' select text to be colored
+                ScriptOutputTextbox.Select(pos, theText.Length)
+                ScriptOutputTextbox.SelectionColor = textCol
+                ScriptOutputTextbox.SelectionBackColor = backCol
+                ' deselect the text
+                ScriptOutputTextbox.Select(pos + theText.Length, 0)
+                ScriptOutputTextbox.AppendText("")
+            End If
+            ScriptOutputTextbox.ScrollToCaret()
+        Catch ex As Exception : End Try ' need to catch exceptions as excel crashes when closing form early
     End Sub
 
     ''' <summary>keyup handler, for handling escape and enter</summary>

@@ -82,6 +82,7 @@ Public Class AddInEvents
             End If
         Next
     End Sub
+
     ''' <summary>refresh ribbon is being treated in Workbook_Activate, only for initialising CB Handlers</summary>
     Private Sub Workbook_Open(Wb As Workbook) Handles Application.WorkbookOpen
         InitializeCBHandlers(Wb)
@@ -153,7 +154,7 @@ Public Class AddInEvents
         End Try
     End Sub
 
-    ''' <summary>used for releasing com objects</summary>
+    ''' <summary>used for releasing .NET and com objects</summary>
     Protected Overrides Sub Finalize()
         MyBase.Finalize()
         If theScriptOutput IsNot Nothing Then

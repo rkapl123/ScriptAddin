@@ -88,7 +88,8 @@ Public Class EditSettings
             ScriptAddin.UserMsg("Couldn't write " + Me.Tag + " settings into " + settingsPath + ": " + ex.Message, True, True)
             Exit Sub
         End Try
-        If Me.Tag = "addin" Then ScriptAddin.UserMsg("Restart Addin (or Excel) to reflect changes in Addin settings.", True, False)
+        If Me.Tag = "addin" Then ScriptAddin.UserMsg("Restart Addin (or Excel) to reflect changes in Addin settings (everything apart from appSettings).", True, False)
+        theRibbon.Invalidate() ' refresh ribbon to reflect changes in appSettings
         Me.DialogResult = DialogResult.OK
         Me.Close()
     End Sub

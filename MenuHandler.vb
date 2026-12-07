@@ -11,7 +11,7 @@ Imports System.Runtime.InteropServices
 Public Class MenuHandler
     Inherits ExcelRibbon
 
-    ''' <summary></summary>
+    ''' <summary>used to set important global variables</summary>
     Public Sub ribbonLoaded(myribbon As IRibbonUI)
         ScriptAddin.theRibbon = myribbon
         ScriptAddin.debugScript = CBool(ScriptAddin.fetchSetting("debugScript", "False"))
@@ -23,7 +23,7 @@ Public Class MenuHandler
     ''' <returns></returns>
     Public Overrides Function GetCustomUI(RibbonID As String) As String
         Dim customUIXml As String = "<customUI xmlns='http://schemas.microsoft.com/office/2006/01/customui' onLoad='ribbonLoaded'>" +
-        "<ribbon><tabs><tab id='ScriptaddinTab' label='ScriptAddin'>" +
+        "<ribbon><tabs><tab id='ScriptaddinTab' label='Script Addin'>" +
             "<group id='ScriptaddinGroup' label='General settings'>" +
               "<dropDown id='scriptDropDown' label='ScriptDefinition:' sizeString='12345678901234567890' getItemCount='GetItemCount' getItemID='GetItemID' getItemLabel='GetItemLabel' getSelectedItemIndex='GetSelectedScript' onAction='selectItem'/>" +
               "<dropDown id='execDropDown' label='ScriptExecutable:' sizeString='12345678901234567890' getItemCount='GetItemCountExec' getItemID='GetItemIDExec' getItemLabel='GetItemLabelExec' getSelectedItemIndex='GetSelectedExec' onAction='selectItemExec'/>" +
@@ -213,11 +213,14 @@ Public Class MenuHandler
         Return IIf(scriptRunning < 0, "toggle script output", runningName + ": " + CStr(scriptRunning))
     End Function
 
+    ''' <summary>screen tip for screen output button</summary>
+    ''' <param name="control"></param>
+    ''' <returns></returns>
     Public Function getScreenTipText(control As IRibbonControl) As String
         Return "Output " + IIf(ScriptAddin.debugScript, "active", "inactive")
     End Function
 
-    ''' <summary>toggle debug button</summary>
+    ''' <summary>toggle screen output (debug) button</summary>
     ''' <param name="pressed"></param>
     Public Sub toggleButton(control As IRibbonControl, pressed As Boolean)
         If control.Id = "debug" Then
@@ -246,19 +249,19 @@ Public Class MenuHandler
         turnOffDesignMode()
     End Sub
 
-    ''' <summary></summary>
+    ''' <summary>get number of all script definition ranges</summary>
     ''' <returns></returns>
     Public Function GetItemCount(control As IRibbonControl) As Integer
         Return (ScriptAddin.Scriptcalldefnames.Length)
     End Function
 
-    ''' <summary></summary>
+    ''' <summary>get current script definition</summary>
     ''' <returns></returns>
     Public Function GetItemLabel(control As IRibbonControl, index As Integer) As String
         Return ScriptAddin.Scriptcalldefnames(index)
     End Function
 
-    ''' <summary></summary>
+    ''' <summary>get current script definition</summary>
     ''' <returns></returns>
     Public Function GetItemID(control As IRibbonControl, index As Integer) As String
         Return ScriptAddin.Scriptcalldefnames(index)
@@ -273,7 +276,7 @@ Public Class MenuHandler
         Return selectedScript
     End Function
 
-    ''' <summary></summary>
+    ''' <summary>select current script definition</summary>
     Public Sub selectItem(control As IRibbonControl, id As String, index As Integer)
         ' needed for workbook save (saves selected ScriptDefinition)
         selectedScript = index
@@ -284,13 +287,13 @@ Public Class MenuHandler
         turnOffDesignMode()
     End Sub
 
-    ''' <summary></summary>
+    ''' <summary>get number of all executables for scripts</summary>
     ''' <returns></returns>
     Public Function GetItemCountExec(control As IRibbonControl) As Integer
         Return ScriptExecutables.Count
     End Function
 
-    ''' <summary></summary>
+    ''' <summary>get current executable for scripts</summary>
     ''' <returns></returns>
     Public Function GetItemLabelExec(control As IRibbonControl, index As Integer) As String
         If ScriptExecutables.Count > 0 Then
@@ -300,7 +303,7 @@ Public Class MenuHandler
         End If
     End Function
 
-    ''' <summary></summary>
+    ''' <summary>get current executable for scripts</summary>
     ''' <returns></returns>
     Public Function GetItemIDExec(control As IRibbonControl, index As Integer) As String
         If ScriptExecutables.Count > 0 Then
