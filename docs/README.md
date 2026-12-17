@@ -9,8 +9,8 @@ Selecting the Script definition in the ScriptDefinition dropdown highlights the 
 When running scripts, following is executed:
 
 1. The input arguments (arg, see below) are  written to files,
-2. (optional, if defined) the scripts defined inside Excel are written,
-3. defined/written scripts are called using the executable located in ExePath/exec (see settings) and
+2. (optional, if scriptrng or scriptcell is given) the scripts defined inside Excel are written,
+3. defined existing/written scripts are called using the executable located in ExePath/exec (see settings) and
 4. the defined results/diagrams that were written to files are read and placed in Excel.
 
 When holding the Ctrl-Key pressed while clicking "run <ScriptDefinition>", only step 4 is executed, skipping steps 1 to 3. This allows to quickly reinsert changed or deleted results/diagrams in Excel.
@@ -24,7 +24,7 @@ When holding the Shift-Key pressed while clicking "run <ScriptDefinition>", a co
 script interactions (ScriptDefinitions) are defined using a 3 column named range (1st col: definition type, 2nd: definition value, 3rd: (optional) definition path):
 
 The Scriptdefinition range name must start with "Script_" (or "R_Addin" for legacy compatibility with the old R Addin) and can have a postfix as an additional definition name.
-If there is no postfix after "Script_", the script is called "MainScript" in the Workbook/Worksheet.
+If there is no postfix after "Script_", the script is called "Main-Script" in the Workbook/Worksheet.
 
 A range name can be at Workbook level or worksheet level.
 In the ScriptDefinition dropdowns the worksheet name (for worksheet level names) or the workbook name (for workbook level names) is prepended to the additional postfixed definition name.
@@ -130,6 +130,7 @@ Adapt the settings in ScriptAddin.xll.config:
     <add key="updatesDownloadFolder" value="C:\temp\" /> : You can specify a different download folder here instead of C:\temp\.
     <add key="updatesMajorVersion" value="1.0.0." /> : Usually the versions are numbered 1.0.0.x, in case this is different, the Major Version can be overridden here.
     <add key="updatesUrlBase" value="https://github.com/rkapl123/DBAddin/archive/refs/tags/" /> : Here, the URL base for the update zip packages can be overridden.
+    <add key="SaveArgsOnSave" value="True" /> : This allows to save the range content from the arguments on saving of the workbook to allow to run the scripts later without excel.
   </appSettings>
   <system.diagnostics>
     <sources>
@@ -171,7 +172,7 @@ The minimum requirement for a scripting engine to be regarded as selectable/usab
 
 There are three settings files which can be used to create a central setting repository (`<appSettings file="your.Central.Configfile.Path">`) along with a user specific overriding mechanism (`<UserSettings configSource="ScriptAddinUser.config"/>`) defined in the application config file ScriptAddin.xll.config. All three settings files can be accessed in the ribbon bar beneaht the dropdown `Settings`.
 
-Additionally, you can find an `insert Example` mechanism in this dropdown that adds an example script definition range with the above described definition types and example configs.
+Additionally, you can find an `insert Example` mechanism in this dropdown that adds an example script definition range with the above described definition types and example configs. There, you can give a name for the definition range (or leave it empty for a "Main-Script"), use an exclamation sign at the start of the name to create a sheet based name, otherwise a workbook name will be created.
 
 # Building
 

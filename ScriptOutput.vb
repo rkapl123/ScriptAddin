@@ -56,6 +56,7 @@ Public Class ScriptOutput
         ' This call is required by the designer.
         InitializeComponent()
         Try
+            Me.Opacity = 0.0
             Dim args As String = ScriptAddin.ScriptExecArgs + " """ + ScriptAddin.fullScriptPath + "\" + ScriptAddin.script + """ " + ScriptAddin.scriptarguments
             Dim runningName As String = ""
             Try : runningName = ScriptAddin.ScriptDefinitionRange.Name.Name.Replace("Script_", "") : Catch ex As Exception : End Try

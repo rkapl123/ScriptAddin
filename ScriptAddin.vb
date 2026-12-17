@@ -1,13 +1,15 @@
-﻿Imports ExcelDna.Integration
-Imports Microsoft.Office.Interop.Excel
-Imports System.Collections.Concurrent
+﻿Imports System.Collections.Concurrent
 Imports System.Collections.Generic
 Imports System.Collections.Specialized
 Imports System.Configuration
 Imports System.Diagnostics
 Imports System.IO
+Imports System.Linq
 Imports System.Text
 Imports System.Threading.Tasks
+Imports ExcelDna.Integration
+Imports Microsoft.Office.Interop
+Imports Microsoft.Office.Interop.Excel
 
 
 ''' <summary>The main functions for working with ScriptDefinitions (named ranges in Excel) and starting the Script processes (writing input, invoking scripts and retrieving results)</summary>
@@ -847,48 +849,76 @@ Public Module ScriptAddin
         Return vbNullString
     End Function
 
-    ''' <summary>gets defined names (starting with Script_) and their named ranges for script invocation in the current workbook</summary>
+    ''' <summary>gets defined names (starting with Script_) and their named ranges for script invocation in the current workbook and initialise Scriptcalldefnames, Scriptcalldefs, ScriptDefsheetColl and ScriptDefsheetMap</summary>
     ''' <returns>Error message or null string in case of success</returns>
     Public Function getScriptNames() As String
+        ' reset all ScriptDefinition related collections, as they are being refilled in this function
         Scriptcalldefnames = {}
         Scriptcalldefs = {}
         ScriptDefsheetColl = New Dictionary(Of String, Dictionary(Of String, Range))
         ScriptDefsheetMap = New Dictionary(Of String, String)
-        Dim i As Integer = 0
+        Dim nameDictionary As New Dictionary(Of String, Name) ' maps name names to the objects, used to sort the names alphabetically
+        Dim idcounter As Integer = 0 ' to count the IDs for the dropdown menus, first workbook level names get ID0, then sheet level names get ID1, ID2, ...
+
+        ' first check if there are workbook level names and add the workbook as the first (leftmost) entry in the ScriptDefsheetMap (and also add to the ScriptDefsheetColl)
         For Each namedrange As Name In currWb.Names
             Dim cleanname As String = Replace(namedrange.Name, namedrange.Parent.Name & "!", "")
             If Left(cleanname, 7) = "Script_" Or Left(cleanname, 7) = "R_Addin" Then
-                Dim prefix As String = Left(cleanname, 7)
                 If InStr(namedrange.RefersTo, "#REF!") > 0 Then Return "ScriptDefinitions range " + namedrange.Parent.name + "!" + namedrange.Name + " contains #REF!"
                 If namedrange.RefersToRange.Columns.Count <> 3 Then Return "ScriptDefinitions range " + namedrange.Parent.name + "!" + namedrange.Name + " doesn't have 3 columns !"
-                ' final name of entry is without Script_/R_Addin and !
-                Dim finalname As String = Replace(Replace(namedrange.Name, prefix, ""), "!", "")
-                Dim nodeName As String = Replace(Replace(namedrange.Name, prefix, ""), namedrange.Parent.Name & "!", "")
-                If nodeName = "" Then nodeName = "MainScript"
-                ' first definition as standard definition (works without selecting a ScriptDefinition)
-                If ScriptDefinitionRange Is Nothing Then ScriptDefinitionRange = namedrange.RefersToRange
-                If Not InStr(namedrange.Name, "!") > 0 Then
-                    finalname = currWb.Name + finalname
+                If Not InStr(namedrange.Name, "!") > 0 And Not ScriptDefsheetColl.ContainsKey(currWb.Name) Then
+                    ' add to new workbook "menu"
+                    ScriptDefsheetColl.Add(currWb.Name, New Dictionary(Of String, Range))
+                    ScriptDefsheetMap.Add("ID" + idcounter.ToString(), currWb.Name)
+                    idcounter += 1
                 End If
-                ReDim Preserve Scriptcalldefnames(Scriptcalldefnames.Length)
-                ReDim Preserve Scriptcalldefs(Scriptcalldefs.Length)
-                Scriptcalldefnames(Scriptcalldefnames.Length - 1) = finalname
-                Scriptcalldefs(Scriptcalldefs.Length - 1) = namedrange.RefersToRange
+                nameDictionary.Add(namedrange.Name, namedrange)
+            End If
+        Next
+        ' sort the names alphabetically to have a defined order for the ScriptDefinition menu
+        Dim nameList As List(Of String) = nameDictionary.Keys.ToList()
+        nameList.Sort()
 
-                Dim scriptColl As Dictionary(Of String, Range)
-                If Not ScriptDefsheetColl.ContainsKey(namedrange.Parent.Name) Then
-                    ' add to new sheet "menu"
-                    scriptColl = New Dictionary(Of String, Range) From {
+        ' then add all the names to Scriptcalldefnames, Scriptcalldefs, ScriptDefsheetColl and ScriptDefsheetMap
+        For Each nameKey In nameList
+            Dim namedrange As Name = nameDictionary(nameKey)
+            Dim cleanname As String = Replace(namedrange.Name, namedrange.Parent.Name & "!", "")
+            Dim prefix As String = Left(cleanname, 7)
+
+            ' final name of entry is without Script_/R_Addin and !
+            Dim finalname As String = Replace(Replace(namedrange.Name, prefix, ""), "!", ":")
+            Dim nodeName As String = Replace(Replace(namedrange.Name, prefix, ""), namedrange.Parent.Name & "!", "")
+            ' Script_ names (without further naming) are special "main scripts" (only exist once per workbook or sheet)
+            If nodeName = "" Then
+                nodeName = "Main-Script"
+                finalname += "Main-Script"
+            End If
+            ' first definition as standard definition (works without selecting a ScriptDefinition)
+            If ScriptDefinitionRange Is Nothing Then ScriptDefinitionRange = namedrange.RefersToRange
+            If Not InStr(namedrange.Name, "!") > 0 Then
+                finalname = currWb.Name + ":" + finalname
+            End If
+
+            ' now add the name/range to the definition arrays (for script invocation)..
+            ReDim Preserve Scriptcalldefnames(Scriptcalldefnames.Length)
+            ReDim Preserve Scriptcalldefs(Scriptcalldefs.Length)
+            Scriptcalldefnames(Scriptcalldefnames.Length - 1) = finalname
+            Scriptcalldefs(Scriptcalldefs.Length - 1) = namedrange.RefersToRange
+
+            ' .. and to the ScriptDefsheetColl (for filling the ribbon dropdown menus) and ScriptDefsheetMap (for the top level ribbon dropdown)
+            Dim scriptColl As Dictionary(Of String, Range)
+            If Not ScriptDefsheetColl.ContainsKey(namedrange.Parent.Name) Then
+                ' add to new sheet "menu"
+                scriptColl = New Dictionary(Of String, Range) From {
                         {nodeName, namedrange.RefersToRange}
                     }
-                    ScriptDefsheetColl.Add(namedrange.Parent.Name, scriptColl)
-                    ScriptDefsheetMap.Add("ID" + i.ToString(), namedrange.Parent.Name)
-                    i += 1
-                Else
-                    ' add ScriptDefinition to existing sheet "menu"
-                    scriptColl = ScriptDefsheetColl(namedrange.Parent.Name)
-                    scriptColl.Add(nodeName, namedrange.RefersToRange)
-                End If
+                ScriptDefsheetColl.Add(namedrange.Parent.Name, scriptColl)
+                ScriptDefsheetMap.Add("ID" + idcounter.ToString(), namedrange.Parent.Name)
+                idcounter += 1
+            Else
+                ' add ScriptDefinition to existing sheet or workbook "menu"
+                scriptColl = ScriptDefsheetColl(namedrange.Parent.Name)
+                scriptColl.Add(nodeName, namedrange.RefersToRange)
             End If
         Next
         If UBound(Scriptcalldefnames) = -1 Then Return "no ScriptAddinNames"
@@ -1067,69 +1097,85 @@ Public Module ScriptAddin
 
     ''' <summary>inserts an example for a script definition starting from selected cell</summary>
     Public Sub insertScriptExample()
-        If QuestionMsg("Inserting Example Script definition starting in current cell, overwriting 14 rows and 3 columns with example definitions!") = MsgBoxResult.Cancel Then Exit Sub
-        Dim retval As String = InputBox("Please provide a range name:", "Range name for the example (empty name exits this)")
-        If retval = "" Then
-            Exit Sub
-        Else
-            retval = "Script_" + retval
-        End If
+        Dim retval As String = InputBox("Inserting Example Script definition starting in current cell, overwriting 14 rows and 3 columns with example definitions." & vbCrLf & vbCrLf & "Please provide a range name (start with ! to create a sheet based name, otherwise a workbook name will be created):", "Range name for the example", vbCr)
+        If String.ReferenceEquals(retval, String.Empty) Then Exit Sub
+        retval = Strings.Replace(retval, vbCr, "")
         Dim curCell As Range = ExcelDnaUtil.Application.ActiveCell
         curCell.Value = "dir"
         curCell.Offset(0, 1).Value = "."
 
         curCell.Offset(1, 0).Value = "type"
-        curCell.Offset(1, 1).Value = "R"
+        curCell.Offset(1, 1).Value = "Python"
         curCell.Offset(1, 2).Value = "n"
 
         curCell.Offset(2, 0).Value = "script"
-        curCell.Offset(2, 1).Value = "yourScript.R"
-        curCell.Offset(2, 2).Value = "subfolder\from\Workbook\dir\where\yourScript.R\Is\located"
+        curCell.Offset(2, 1).Value = "yourScript.py"
+        curCell.Offset(2, 2).Value = "subfolder\of\workbook\dir\where\yourScript.py\is\located"
 
         curCell.Offset(3, 0).Value = "scriptCell"
-        curCell.Offset(3, 1).Value = "# your script code In this cell"
-        curCell.Offset(3, 2).Value = "subfolder\from\Workbook\dir\where\tempfile\For\scriptCell\Is\written"
+        curCell.Offset(3, 1).Value = "# write your script code in this cell" & vbCrLf & "print (""hello world"")"
+        curCell.Offset(3, 2).Value = "subfolder\of\workbook\dir\where\tempfile\for\scriptCell\is\written"
 
         curCell.Offset(4, 0).Value = "scriptRng"
-        curCell.Offset(4, 1).Value = "yourScriptCodeInThisRange"
+        curCell.Offset(4, 1).Value = "placeYourScriptCodeInRangeWithThisName"
         curCell.Offset(4, 2).Value = "."
 
         curCell.Offset(5, 0).Value = "arg"
-        curCell.Offset(5, 1).Value = "yourArgInputRange"
-        curCell.Offset(5, 2).Value = "subfolder\from\Workbook\dir\where\tempfile\For\arg\Is\written"
+        curCell.Offset(5, 1).Value = "yourArgumentRange(Input)"
+        curCell.Offset(5, 2).Value = "subfolder\of\workbook\dir\where\tempfile\for\argument\is\written"
 
         curCell.Offset(6, 0).Value = "res"
-        curCell.Offset(6, 1).Value = "yourResultOutRange"
-        curCell.Offset(6, 2).Value = "subfolder\from\Workbook\dir\where\tempfile\For\res\Is\expected"
+        curCell.Offset(6, 1).Value = "yourResultRange(Output)"
+        curCell.Offset(6, 2).Value = "subfolder\of\workbook\dir\where\tempfile\for\result\is\expected"
 
         curCell.Offset(7, 0).Value = "rres"
-        curCell.Offset(7, 1).Value = "yourResultOutRangeBeingRemovedInExcelBeforeRunningScript"
+        curCell.Offset(7, 1).Value = "yourResultRangeBeingRemovedInExcelBeforeRunningScript"
         curCell.Offset(7, 2).Value = "."
 
         curCell.Offset(8, 0).Value = "diag"
-        curCell.Offset(8, 1).Value = "yourDiagramPlaceRange"
-        curCell.Offset(8, 2).Value = "subfolder\from\Workbook\dir\where\tempfile\For\diag\Is\expected"
+        curCell.Offset(8, 1).Value = "yourDiagramPlaceRange(Output)"
+        curCell.Offset(8, 2).Value = "subfolder\of\workbook\dir\where\tempfile\for\diagram\is\expected"
 
         curCell.Offset(9, 0).Value = "path"
-        curCell.Offset(9, 1).Value = "your\additional\folder\To\add\To\the\path"
-        curCell.Offset(9, 2).Value = ".R"
+        curCell.Offset(9, 1).Value = "your\additional\folder\to\add\to\the\path"
+        curCell.Offset(9, 2).Value = ".py (script file suffix can be overriden here)"
 
         curCell.Offset(10, 0).Value = "envvar"
-        curCell.Offset(10, 1).Value = "yourEnvironmentVar1"
-        curCell.Offset(10, 2).Value = "yourEnvironmentVar1Value"
+        curCell.Offset(10, 1).Value = "yourEnvironmentVariable1"
+        curCell.Offset(10, 2).Value = "yourEnvironmentVariable1Value"
 
         curCell.Offset(11, 0).Value = "envvar"
-        curCell.Offset(11, 1).Value = "yourEnvironmentVar2"
-        curCell.Offset(11, 2).Value = "yourEnvironmentVar2Value"
+        curCell.Offset(11, 1).Value = "yourEnvironmentVariable2"
+        curCell.Offset(11, 2).Value = "yourEnvironmentVariable2Value"
 
         curCell.Offset(12, 0).Value = "dir"
         curCell.Offset(12, 1).Value = "your\scriptfiles\directory\overriding\the\current\workbook\folder"
 
         curCell.Offset(13, 0).Value = "exec"
         curCell.Offset(13, 1).Value = "yourOwnOverridingExecutable.exe"
-        curCell.Offset(13, 2).Value = "/someSwitchForTheOverridingExecutable"
+        curCell.Offset(13, 2).Value = "/additionalSwitchForTheOverridingExecutable"
         Try
-            ExcelDnaUtil.Application.ActiveSheet.Range(curCell, curCell.Offset(13, 2)).Name = retval
+            Dim sheetname As String = ExcelDnaUtil.Application.ActiveSheet.Name
+            Dim cellAddress As String = ExcelDnaUtil.Application.ActiveSheet.Range(curCell, curCell.Offset(13, 2)).Address()
+            If Strings.Left(retval, 1) = "!" Then
+                retval = "Script_" + Strings.Replace(retval, "!", "")
+                ExcelDnaUtil.Application.ActiveSheet.Names.Add(retval, RefersTo:="='" + sheetname + "'!" + cellAddress)
+            Else
+                Dim cursheet As Excel.Worksheet = ExcelDnaUtil.Application.ActiveSheet
+                Dim addedSheet As Excel.Worksheet = Nothing
+                If ExcelDnaUtil.Application.ActiveWorkbook.Sheets.Count > 1 Then
+                    For Each rs As Excel.Worksheet In ExcelDnaUtil.Application.ActiveWorkbook.Worksheets
+                        If rs.Name <> cursheet.Name Then rs.Activate()
+                    Next
+                Else
+                    addedSheet = ExcelDnaUtil.Application.ActiveWorkbook.Sheets.Add(After:=ExcelDnaUtil.Application.ActiveWorkbook.Sheets(ExcelDnaUtil.Application.ActiveWorkbook.Sheets.Count))
+                    addedSheet.Activate()
+                End If
+                retval = "Script_" + retval
+                ExcelDnaUtil.Application.ActiveWorkbook.Names.Add(retval, RefersTo:="='" + sheetname + "'!" + cellAddress)
+                cursheet.Activate()
+                If Not IsNothing(addedSheet) Then addedSheet.Delete()
+            End If
         Catch ex As Exception
             UserMsg("Couldn't name example definitions as '" + retval + "': " + ex.Message)
         End Try

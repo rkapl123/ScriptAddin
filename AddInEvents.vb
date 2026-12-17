@@ -56,21 +56,24 @@ Public Class AddInEvents
     ''' <summary>save arg ranges to text files as well </summary>
     Private Sub Application_WorkbookBeforeSave(Wb As Workbook, ByVal SaveAsUI As Boolean, ByRef Cancel As Boolean) Handles Application.WorkbookBeforeSave
         Dim errStr As String
-        ' avoid resetting ScriptDefinition when dropdown selected for a specific ScriptDefinition !
-        If ScriptAddin.dropDownSelected Then
-            errStr = ScriptAddin.getScriptDefinitions()
-            If errStr <> vbNullString Then ScriptAddin.UserMsg("Error while getScriptDefinitions (dropdown selected !) in Workbook_Save: " + errStr, True, True)
-        Else
-            errStr = doDefinitions(Wb) ' includes getScriptDefinitions - for top sorted ScriptDefinition
-            If errStr = "no ScriptAddinNames" Then Exit Sub
-            If errStr <> vbNullString Then
-                ScriptAddin.UserMsg("Error when getting definitions in Workbook_Save: " + errStr, True, True)
-                Exit Sub
+        If CBool(fetchSetting("SaveArgsOnSave", "False")) Then
+            ScriptAddin.storeArgs()
+            ' avoid resetting ScriptDefinition when dropdown selected for a specific ScriptDefinition !
+            If ScriptAddin.dropDownSelected Then
+                errStr = ScriptAddin.getScriptDefinitions()
+                If errStr <> vbNullString Then ScriptAddin.UserMsg("Error while getScriptDefinitions (dropdown selected !) in Workbook_Save: " + errStr, True, True)
+            Else
+                errStr = doDefinitions(Wb) ' includes getScriptDefinitions - for top sorted ScriptDefinition
+                If errStr = "no ScriptAddinNames" Then Exit Sub
+                If errStr <> vbNullString Then
+                    ScriptAddin.UserMsg("Error when getting definitions in Workbook_Save: " + errStr, True, True)
+                    Exit Sub
+                End If
             End If
+            ScriptAddin.avoidFurtherMsgBoxes = False
+            ScriptAddin.storeArgs()
+            removeResultsDiags() ' remove results specified by rres
         End If
-        ScriptAddin.avoidFurtherMsgBoxes = False
-        ScriptAddin.storeArgs()
-        removeResultsDiags() ' remove results specified by rres
     End Sub
 
     ''' <summary>remove results in all result Ranges (before saving)</summary>

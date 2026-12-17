@@ -38,7 +38,7 @@ Public Class MenuHandler
                 "<button id='showLog' label='Log' tag='4' screentip='shows Scriptaddins Diagnostic Display' getImage='getLogsImage' onAction='clickShowLog'/>" +
               "</buttonGroup>" +
             "<dialogBoxLauncher><button id='dialog' label='About Scriptaddin' onAction='showAboutbox' tag='5' screentip='Show Aboutbox (and be able to refresh ScriptDefinitions from there)'/></dialogBoxLauncher></group>" +
-            "<group id='ScriptsGroup' label='Run Scripts defined in WB/sheet names'>"
+            "<group id='ScriptsGroup' label='Run Scripts defined in Names of Workbook or Sheets'>"
         Dim presetSheetButtonsCount As Integer = Int16.Parse(ScriptAddin.fetchSetting("presetSheetButtonsCount", "15"))
         Dim thesize As String = IIf(presetSheetButtonsCount > 15, "normal", "large")
         For i As Integer = 0 To presetSheetButtonsCount
@@ -131,7 +131,8 @@ Public Class MenuHandler
         Catch ex As Exception
         End Try
         If InStr(cbName, "!") > 0 And InStr(cbName, ExcelDnaUtil.Application.ActiveSheet.Name + "!") = 0 Then
-            UserMsg("Name of script definition range is not workbook-wide or is not on current sheet. Only workbook-wide names or names on this sheet are allowed for assigning a control button here.", True, True)
+            cbshp.Delete()
+            UserMsg("Name of script definition range is not workbook-wide or is not on current sheet. Only workbook-wide names or names on the currently selected sheet are allowed for assigning a control button here.", True, True)
             Exit Sub
         ElseIf InStr(cbName, ExcelDnaUtil.Application.ActiveSheet.Name + "!") > 0 Then
             cbName = cbName.Replace(ExcelDnaUtil.Application.ActiveSheet.Name + "!", "")
@@ -158,8 +159,8 @@ Public Class MenuHandler
         Try
             AddInEvents.colCommandButtons.Add(New CommandbuttonClickHandler With {.cb = cb})
         Catch ex As Exception
-            UserMsg("Error assigning Script action commandbutton '" + cbName + "': " + ex.Message, "CommandButton create Error")
             cbshp.Delete()
+            UserMsg("Error assigning Script action commandbutton '" + cbName + "': " + ex.Message, "CommandButton create Error")
         End Try
     End Sub
 
