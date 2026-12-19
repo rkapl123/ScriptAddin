@@ -91,10 +91,12 @@ Public Class MenuHandler
     ''' <summary>after clicking on the script drop down button, the defined script definition is started</summary>
     Public Sub startScript(control As IRibbonControl)
         Dim errStr As String
+        ' remove _ in front of control.Id to get to the real button name. need to add _ to also allow script names starting with numbers.
+        Dim buttonName As String = Strings.Right(control.Id, Strings.Len(control.Id) - 1)
         ' set ScriptDefinition to callers range... invocating sheet is put into Tag
-        ScriptAddin.ScriptDefinitionRange = ScriptAddin.ScriptDefsheetColl(control.Tag).Item(control.Id)
+        ScriptAddin.ScriptDefinitionRange = ScriptAddin.ScriptDefsheetColl(control.Tag).Item(buttonName)
         If My.Computer.Keyboard.ShiftKeyDown Then
-            createCButton(control.Tag, control.Id)
+            createCButton(control.Tag, buttonName)
             Exit Sub
         End If
         ScriptAddin.SkipScriptAndPreparation = My.Computer.Keyboard.CtrlKeyDown
@@ -367,7 +369,8 @@ Public Class MenuHandler
         Dim xmlString As String = "<menu xmlns='http://schemas.microsoft.com/office/2009/07/customui'>"
         Dim currentSheet As String = ScriptAddin.ScriptDefsheetMap(control.Id)
         For Each nodeName As String In ScriptAddin.ScriptDefsheetColl(currentSheet).Keys
-            xmlString = xmlString + "<button id='" + nodeName + "' label='run " + nodeName + "' imageMso='SignatureLineInsert' onAction='startScript' tag ='" + currentSheet + "' screentip='run " + nodeName + " ScriptDefinition' supertip='runs script defined in " + nodeName + " ScriptAddin range on sheet " + currentSheet + " (keeping ctrl button pressed skips preparation and script execution, only fetching results; keeping shift button pressed adds a command button for the selected script))' />"
+            ' need to add _ to the id to also allow script names starting with numbers.
+            xmlString = xmlString + "<button id='_" + nodeName + "' label='run " + nodeName + "' imageMso='SignatureLineInsert' onAction='startScript' tag ='" + currentSheet + "' screentip='run " + nodeName + " ScriptDefinition' supertip='runs script defined in " + nodeName + " ScriptAddin range on sheet " + currentSheet + " (keeping ctrl button pressed skips preparation and script execution, only fetching results; keeping shift button pressed adds a command button for the selected script))' />"
         Next
         xmlString += "</menu>"
         Return xmlString

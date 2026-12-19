@@ -859,11 +859,17 @@ Public Module ScriptAddin
         ScriptDefsheetMap = New Dictionary(Of String, String)
         Dim nameDictionary As New Dictionary(Of String, Name) ' maps name names to the objects, used to sort the names alphabetically
         Dim idcounter As Integer = 0 ' to count the IDs for the dropdown menus, first workbook level names get ID0, then sheet level names get ID1, ID2, ...
+        Dim wbnameList As New List(Of String) ' list for workbook level names (without sheet name prefix), used to sort the names alphabetically
+        Dim wsnameList As New List(Of String) ' list for worksheet level names (without sheet name prefix), used to sort the names alphabetically
 
-        ' first check if there are workbook level names and add the workbook as the first (leftmost) entry in the ScriptDefsheetMap (and also add to the ScriptDefsheetColl)
+        ' first add all relevant names in nameDictionary and wbnameList / wsnameList (to sort alphabetically)
+        ' also check if there are workbook level names and add the workbook as the first (leftmost) entry in the ScriptDefsheetMap, also add to the ScriptDefsheetColl
         For Each namedrange As Name In currWb.Names
-            Dim cleanname As String = Replace(namedrange.Name, namedrange.Parent.Name & "!", "")
-            If Left(cleanname, 7) = "Script_" Or Left(cleanname, 7) = "R_Addin" Then
+            ' in case of quotations of sheet/workbook name get rid of quotes:
+            Dim cleanname As String = Replace(namedrange.Name, "'", "")
+            ' strip name of worksheet name
+            Dim barename As String = Replace(cleanname, namedrange.Parent.Name & "!", "")
+            If Left(barename, 7) = "Script_" Or Left(barename, 7) = "R_Addin" Then
                 If InStr(namedrange.RefersTo, "#REF!") > 0 Then Return "ScriptDefinitions range " + namedrange.Parent.name + "!" + namedrange.Name + " contains #REF!"
                 If namedrange.RefersToRange.Columns.Count <> 3 Then Return "ScriptDefinitions range " + namedrange.Parent.name + "!" + namedrange.Name + " doesn't have 3 columns !"
                 If Not InStr(namedrange.Name, "!") > 0 And Not ScriptDefsheetColl.ContainsKey(currWb.Name) Then
@@ -872,22 +878,31 @@ Public Module ScriptAddin
                     ScriptDefsheetMap.Add("ID" + idcounter.ToString(), currWb.Name)
                     idcounter += 1
                 End If
-                nameDictionary.Add(namedrange.Name, namedrange)
+                nameDictionary.Add(cleanname, namedrange)
+                If InStr(namedrange.Name, "!") = 0 Then
+                    wsnameList.Add(cleanname)
+                Else
+                    wbnameList.Add(cleanname)
+                End If
             End If
         Next
-        ' sort the names alphabetically to have a defined order for the ScriptDefinition menu
-        Dim nameList As List(Of String) = nameDictionary.Keys.ToList()
-        nameList.Sort()
+
+        ' in the total list wb names come first, then ws names, both sorted alphabetically to have a defined order for the ScriptDefinition menu
+        wbnameList.Sort()
+        wsnameList.Sort()
+        Dim nameList As List(Of String) = wsnameList.Concat(wbnameList).ToList()
 
         ' then add all the names to Scriptcalldefnames, Scriptcalldefs, ScriptDefsheetColl and ScriptDefsheetMap
-        For Each nameKey In nameList
-            Dim namedrange As Name = nameDictionary(nameKey)
-            Dim cleanname As String = Replace(namedrange.Name, namedrange.Parent.Name & "!", "")
-            Dim prefix As String = Left(cleanname, 7)
+        For Each cleanname As String In nameList
+            Dim namedrange As Name = nameDictionary(cleanname)
+            Dim barename As String = Replace(cleanname, namedrange.Parent.Name & "!", "")
+            ' Script_ Or R_Addin
+            Dim prefix As String = Left(barename, 7)
 
-            ' final name of entry is without Script_/R_Addin and !
-            Dim finalname As String = Replace(Replace(namedrange.Name, prefix, ""), "!", ":")
-            Dim nodeName As String = Replace(Replace(namedrange.Name, prefix, ""), namedrange.Parent.Name & "!", "")
+            ' final name of entry is without Script_/R_Addin, use colon instead of exclamation sign
+            Dim finalname As String = Replace(Replace(cleanname, prefix, ""), "!", ":")
+            ' nodes are named without worksheet name and without Script_/R_Addin 
+            Dim nodeName As String = Replace(barename, prefix, "")
             ' Script_ names (without further naming) are special "main scripts" (only exist once per workbook or sheet)
             If nodeName = "" Then
                 nodeName = "Main-Script"
@@ -1158,31 +1173,73 @@ Public Module ScriptAddin
             Dim sheetname As String = ExcelDnaUtil.Application.ActiveSheet.Name
             Dim cellAddress As String = ExcelDnaUtil.Application.ActiveSheet.Range(curCell, curCell.Offset(13, 2)).Address()
             If Strings.Left(retval, 1) = "!" Then
+                ' create a sheet based name
                 retval = "Script_" + Strings.Replace(retval, "!", "")
-                ExcelDnaUtil.Application.ActiveSheet.Names.Add(retval, RefersTo:="='" + sheetname + "'!" + cellAddress)
+                Dim foundName As Name = checkNameExists(retval, sheetname)
+                If Not IsNothing(foundName) Then
+                    foundName.RefersToRange.Select()
+                    UserMsg("Couldn't name example definitions as " + sheetname + "!" + retval + ": name already exists!", True, True)
+                Else
+                    ExcelDnaUtil.Application.ActiveSheet.Names.Add(retval, RefersTo:="='" + sheetname + "'!" + cellAddress)
+                End If
             Else
+                ' create a workbook based name
                 Dim cursheet As Excel.Worksheet = ExcelDnaUtil.Application.ActiveSheet
+                ' either add a new sheet and activate it or activate another existing sheet to work around the Excel bug that adds a sheet level name instead of a workbook level one
                 Dim addedSheet As Excel.Worksheet = Nothing
                 If ExcelDnaUtil.Application.ActiveWorkbook.Sheets.Count > 1 Then
                     For Each rs As Excel.Worksheet In ExcelDnaUtil.Application.ActiveWorkbook.Worksheets
-                        If rs.Name <> cursheet.Name Then rs.Activate()
+                        If rs.Name <> cursheet.Name Then
+                            rs.Activate()
+                            Exit For
+                        End If
                     Next
                 Else
                     addedSheet = ExcelDnaUtil.Application.ActiveWorkbook.Sheets.Add(After:=ExcelDnaUtil.Application.ActiveWorkbook.Sheets(ExcelDnaUtil.Application.ActiveWorkbook.Sheets.Count))
                     addedSheet.Activate()
                 End If
                 retval = "Script_" + retval
-                ExcelDnaUtil.Application.ActiveWorkbook.Names.Add(retval, RefersTo:="='" + sheetname + "'!" + cellAddress)
-                cursheet.Activate()
-                If Not IsNothing(addedSheet) Then addedSheet.Delete()
+                Dim foundName As Name = checkNameExists(retval)
+                If Not IsNothing(foundName) Then
+                    If Not IsNothing(addedSheet) Then addedSheet.Delete()
+                    foundName.RefersToRange.Parent.Activate() ' need to select the name's range parent sheet otherwise selecting the range is not possible
+                    foundName.RefersToRange.Select()
+                    UserMsg("Couldn't name example definitions as " + retval + ": name already exists!", True, True)
+                    cursheet.Activate()
+                Else
+                    ExcelDnaUtil.Application.ActiveWorkbook.Names.Add(retval, RefersTo:="='" + sheetname + "'!" + cellAddress)
+                    ' reactivate the original sheet and delete the added sheet if it was added
+                    cursheet.Activate()
+                    If Not IsNothing(addedSheet) Then addedSheet.Delete()
+                End If
             End If
         Catch ex As Exception
-            UserMsg("Couldn't name example definitions as '" + retval + "': " + ex.Message)
+            UserMsg("Couldn't name example definitions as " + retval + ": " + ex.Message, True, True)
         End Try
+        ' fit added cells a bit
         ExcelDnaUtil.Application.ActiveSheet.Range(curCell, curCell.Offset(0, 2)).EntireColumn.AutoFit
+        ExcelDnaUtil.Application.ActiveSheet.Range(curCell, curCell.Offset(13, 0)).EntireRow.AutoFit
+        ' reflect added name in definition list and ribbon dropdowns
         initScriptExecutables()
         Dim errStr As String = startScriptNamesRefresh()
         If Len(errStr) > 0 Then UserMsg("refresh Error: " & errStr, True, True)
     End Sub
+
+    ''' <summary>check if a name exists in the active workbook, optionally with a sheetname prefix for sheet based names</summary>
+    ''' <param name="name">name to be checked</param>
+    ''' <param name="sheetname">optional sheetname prefix</param>
+    ''' <returns></returns>
+    Private Function checkNameExists(name As String, Optional sheetname As String = "") As Excel.Name
+        For Each nm In ExcelDnaUtil.Application.ActiveWorkbook.Names
+            If sheetname <> "" Then
+                If nm.Name = "'" + sheetname + "'!" + name Or nm.Name = sheetname + "!" + name Then Return nm
+            Else
+                If nm.Name = name Then
+                    If TypeName(nm.Parent) = "Workbook" Then Return nm
+                End If
+            End If
+        Next nm
+        Return Nothing
+    End Function
 
 End Module
